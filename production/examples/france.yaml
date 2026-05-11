@@ -1,0 +1,21 @@
+model:
+  name: meta-llama/Llama-3.2-1B-Instruct
+  device: auto
+  dtype: auto
+  no_processing: true
+
+output_dir: runs/france_baseline
+source_snapshot: true
+
+sweep:
+  top_k: 10
+  top_k_heads: 15
+  min_abs_target_gap: 1.5
+  run_benchmark_suite: true
+  run_primary: true
+  run_mlp: true
+  run_heads: true
+  run_falsifications: true
+  run_stress: true
+  export_json: true
+  export_csv: true

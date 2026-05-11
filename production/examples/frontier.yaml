@@ -1,0 +1,44 @@
+model:
+  name: meta-llama/Llama-3.2-1B-Instruct
+  device: auto
+  dtype: auto
+  no_processing: true
+
+output_dir: runs/frontier
+source_snapshot: true
+
+sweep:
+  top_k: 10
+  top_k_heads: 15
+  min_abs_target_gap: 1.5
+  run_benchmark_suite: true
+  run_primary: true
+  run_mlp: true
+  run_heads: true
+  run_falsifications: true
+  run_stress: true
+  export_json: true
+  export_csv: true
+
+frontier:
+  enabled: true
+  random_subspace_trials: 3
+  random_subspace_seed: 0
+  subspace_holdout_pairs: 0
+  pairwise_cos: true
+  sae_steps: 280
+  sae_l1: 0.005
+  sae_topk: 32
+  attack_trials: 26
+  attack_seed: 0
+
+milestone:
+  enabled: false
+  frozen_attn: false
+  saelens: false
+  frozen_attn_layers: []
+  saelens_topk: 32
+  sae_release: ""
+  sae_id: ""
+  sae_disk: ""
+  sae_dtype: float32
