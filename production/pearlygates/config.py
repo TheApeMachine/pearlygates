@@ -19,6 +19,9 @@ class ModelConfig:
     dtype: str = "auto"
     no_processing: bool = True
     trust_remote_code: bool = False
+    loader: str = "auto"
+    n_layers: int | None = None
+    n_ctx: int | None = None
 
 
 @dataclass(frozen=True)

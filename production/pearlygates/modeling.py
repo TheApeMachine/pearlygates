@@ -5,9 +5,8 @@ No model is loaded at import time; this keeps tests and CLI inspection cheap.
 
 from __future__ import annotations
 
-from typing import Any
-
 import warnings
+from typing import Any
 
 import torch
 
@@ -52,6 +51,39 @@ def resolve_dtype(dtype: str, device: str) -> torch.dtype:
 
 
 def load_hooked_transformer(cfg: ModelConfig):
+    device = resolve_device(cfg.device)
+    dtype = resolve_dtype(cfg.dtype, device)
+    loader = cfg.loader.lower()
+
+    if loader == "auto" and cfg.name == "openai/gpt-oss-20b":
+        loader = "gpt-oss"
+    if loader in {"gpt-oss", "gpt_oss", "gpt-oss-safetensors"}:
+        from .gpt_oss import load_gpt_oss_20b
+
+        if cfg.name != "openai/gpt-oss-20b":
+            raise ValueError("gpt-oss loader currently supports only openai/gpt-oss-20b")
+        return load_gpt_oss_20b(
+            device=device,
+            dtype=dtype,
+            n_layers=cfg.n_layers,
+            n_ctx=cfg.n_ctx,
+            trust_remote_code=cfg.trust_remote_code,
+        )
+
+    if loader == "bridge":
+        try:
+            from transformer_lens.model_bridge import TransformerBridge
+        except ImportError as exc:  # pragma: no cover - only exercised without dependency
+            raise RuntimeError("TransformerLens TransformerBridge is unavailable.") from exc
+
+        return TransformerBridge.boot_transformers(
+            cfg.name,
+            device=device,
+            dtype=dtype,
+            trust_remote_code=cfg.trust_remote_code,
+            n_ctx=cfg.n_ctx,
+        )
+
     try:
         from transformer_lens import HookedTransformer
     except ImportError as exc:  # pragma: no cover - only exercised without dependency
@@ -60,13 +92,15 @@ def load_hooked_transformer(cfg: ModelConfig):
             "`pip install transformer-lens`."
         ) from exc
 
-    device = resolve_device(cfg.device)
-    dtype = resolve_dtype(cfg.dtype, device)
     kwargs: dict[str, Any] = {
         "device": device,
         "dtype": dtype,
         "trust_remote_code": cfg.trust_remote_code,
     }
+    if cfg.n_layers is not None:
+        kwargs["first_n_layers"] = cfg.n_layers
+    if cfg.n_ctx is not None:
+        kwargs["n_ctx"] = cfg.n_ctx
     if cfg.no_processing and hasattr(HookedTransformer, "from_pretrained_no_processing"):
         return HookedTransformer.from_pretrained_no_processing(cfg.name, **kwargs)
     return HookedTransformer.from_pretrained(cfg.name, **kwargs)

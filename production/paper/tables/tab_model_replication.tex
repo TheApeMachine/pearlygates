@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Cross-model replication summary. Each row is generated from an independent run directory under \texttt{runs/models}.}
+\label{tab:model-replication}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrrr}
+\toprule
+Model & Valid & Subspace nt & Random nt & Transfer nt & Shared energy & Entropy & Best heldout gap \\
+\midrule
+meta-llama/Llama-3.2-1B-Instruct & 21 & 1.191 & 0.000 & 0.996 & 0.668 & 0.981 & 0.752 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

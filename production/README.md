@@ -48,11 +48,33 @@ Run the frontier probes:
 pearlygates run --config examples/frontier.yaml --mode frontier
 ```
 
-Run the full experiment suite and rebuild the paper artifacts:
+Run the final, fully featured paper pipeline from the repository root:
 
 ```bash
 make paper
 ```
+
+This is the canonical final command. It runs the main frontier suite, regenerates
+visualizations, runs the alternate-model replication tier, regenerates all paper
+tables, and compiles the PDF. For faster single-model iteration, use:
+
+```bash
+make paper-main
+```
+
+Run alternate-model replication configs directly:
+
+```bash
+make model-validate MODEL_CONFIG=examples/models/gpt_oss_20b.yaml
+make model-smoke MODEL_CONFIG=examples/models/gpt_oss_20b.yaml
+make paper-models
+```
+
+`make paper` and `paper-models` currently run the Llama 3.2 1B baseline config, the custom GPT-OSS-20B
+safetensors loader, and the TransformerBridge Gemma 3 4B-it config. The Gemma 4 31B-it
+Bridge config is included under `examples/models/` as an experimental heavier target.
+The Gemma checkpoints are gated on Hugging Face and require accepted licenses plus
+`HF_TOKEN`/`huggingface-cli login`.
 
 Run the focused cross-domain falsification pass:
 

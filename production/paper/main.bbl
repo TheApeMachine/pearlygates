@@ -1,4 +1,4 @@
-\begin{thebibliography}{8}
+\begin{thebibliography}{9}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -52,6 +52,11 @@ Judea Pearl.
 \newblock Direct and indirect effects.
 \newblock Proceedings of the Seventeenth Conference on Uncertainty in
   Artificial Intelligence, 2001.
+
+\bibitem[Pearl(2009)]{pearl2009causality}
+Judea Pearl.
+\newblock \emph{Causality: Models, Reasoning, and Inference}.
+\newblock Cambridge University Press, 2 edition, 2009.
 
 \bibitem[{Transformer Circuits Team}(2025)]{attentionprogress2025}
 {Transformer Circuits Team}.

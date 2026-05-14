@@ -2,6 +2,8 @@
 #   make                  # default — baseline + frontier + milestone_all
 #   make quick             # baseline only (faster, one load)
 #   make paper             # production full suite + visualizations + paper PDF
+#   make paper-main        # production single-model paper build, skips model replications
+#   make paper-models      # optional production alternate-model replications
 #
 # Overrides (optional): RUN_MODES="baseline frontier", SOURCE_DUMP_ONCE=0 …
 
@@ -23,13 +25,15 @@ RUN_MODES ?= baseline frontier milestone_all
 # Snapshot repo sources on subprocess 1 only (benchmark_specs, main, frontier_lab, milestone_interp).
 SOURCE_DUMP_ONCE ?= 1
 
-.PHONY: help install run quick paper run-full run-all run-baseline run-frontier run-milestone-attn run-milestone-all
+.PHONY: help install run quick paper paper-main paper-models model-smoke model-validate run-full run-all run-baseline run-frontier run-milestone-attn run-milestone-all
 
 help:
 	@echo "pearlygates"
 	@echo "  make               — full run (baseline + frontier + milestone_all), sources dumped once"
 	@echo "  make quick         — baseline only, one subprocess"
-	@echo "  make paper         — production full suite + visualizations + paper PDF"
+	@echo "  make paper         — final production paper run, including model replications"
+	@echo "  make paper-main    — production single-model paper build, skips model replications"
+	@echo "  make paper-models  — production alternate-model replications only"
 	@echo "  make install        — create .venv + pip install -r requirements.txt"
 	@echo ""
 	@echo "advanced: RUN_MODES=\"baseline frontier milestone_attn\" make run  (omit SAELens pass)"
@@ -77,6 +81,18 @@ quick:
 
 paper:
 	@$(MAKE) -C production paper
+
+paper-main:
+	@$(MAKE) -C production paper-main
+
+paper-models:
+	@$(MAKE) -C production paper-models
+
+model-smoke:
+	@$(MAKE) -C production model-smoke
+
+model-validate:
+	@$(MAKE) -C production model-validate
 
 # Aliases — same as `make` / `make run`
 run-full run-all:

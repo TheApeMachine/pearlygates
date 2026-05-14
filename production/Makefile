@@ -6,8 +6,10 @@ endif
 
 RUN_DIR ?= runs/frontier
 PAPER_RUN_CONFIG ?= examples/frontier.yaml
+MODEL_CONFIG ?= examples/models/llama_3_2_1b_instruct.yaml
+MODEL_CONFIGS ?= examples/models/llama_3_2_1b_instruct.yaml examples/models/gpt_oss_20b.yaml examples/models/gemma3_4b_it_bridge.yaml
 
-.PHONY: run paper test smoke baseline frontier milestone worldline worldline-compare parse-uploaded
+.PHONY: run paper paper-main paper-models model-validate model-smoke test smoke baseline frontier milestone worldline worldline-compare parse-uploaded
 
 run:
 	uv run pearlygates run --config examples/frontier.yaml --mode all $(SOURCE_DUMP_FLAG)
@@ -15,7 +17,30 @@ run:
 paper:
 	uv run pearlygates run --config $(PAPER_RUN_CONFIG) --mode all $(SOURCE_DUMP_FLAG)
 	uv run python scripts/visualize_results.py $(RUN_DIR)
-	$(MAKE) -C paper all RUN_DIR=$(RUN_DIR)
+	$(MAKE) paper-models SOURCE_DUMP=0
+	$(MAKE) -C paper all RUN_DIR=$(RUN_DIR) MODEL_RUN_DIR=runs/models
+
+paper-main:
+	uv run pearlygates run --config $(PAPER_RUN_CONFIG) --mode all $(SOURCE_DUMP_FLAG)
+	uv run python scripts/visualize_results.py $(RUN_DIR)
+	$(MAKE) -C paper all RUN_DIR=$(RUN_DIR) MODEL_RUN_DIR=runs/models
+
+paper-models:
+	@set -e; \
+	for cfg in $(MODEL_CONFIGS); do \
+	  echo ""; \
+	  echo "################################################################"; \
+	  echo "# pearlygates model replication — $$cfg"; \
+	  echo "################################################################"; \
+	  $(MAKE) model-smoke MODEL_CONFIG=$$cfg SOURCE_DUMP=0; \
+	done
+
+model-validate:
+	uv run pearlygates inspect --config $(MODEL_CONFIG)
+	uv run pearlygates validate-tokens --config $(MODEL_CONFIG)
+
+model-smoke:
+	uv run pearlygates run --config $(MODEL_CONFIG) --mode frontier $(SOURCE_DUMP_FLAG)
 
 test:
 	uv run pytest

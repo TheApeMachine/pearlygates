@@ -85,9 +85,15 @@ def inspect(
     table = Table(title="PearlyGates inspection")
     table.add_column("section")
     table.add_column("value")
+    resolved_device = resolve_device(cfg.model.device)
     table.add_row("model", cfg.model.name)
-    table.add_row("device", f"{cfg.model.device} → {resolve_device(cfg.model.device)}")
-    table.add_row("dtype", str(resolve_dtype(cfg.model.dtype, resolve_device(cfg.model.device))))
+    table.add_row("loader", cfg.model.loader)
+    table.add_row("device", f"{cfg.model.device} → {resolved_device}")
+    table.add_row("dtype", str(resolve_dtype(cfg.model.dtype, resolved_device)))
+    if cfg.model.n_layers is not None:
+        table.add_row("n_layers", str(cfg.model.n_layers))
+    if cfg.model.n_ctx is not None:
+        table.add_row("n_ctx", str(cfg.model.n_ctx))
     table.add_row("output_dir", cfg.output_dir)
     table.add_row("benchmarks", str(len(BENCHMARK_SUITE)))
     table.add_row("worldline benchmarks", str(len(WORLDLINE_SUITE)))
