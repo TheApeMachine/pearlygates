@@ -49,6 +49,7 @@ class FrontierConfig:
     layer_profiles: bool = True
     cross_domain_transfer: bool = False
     cross_domain_fit_domains: list[str] = field(default_factory=lambda: ["geography"])
+    cross_domain_fit_groups: list[list[str]] = field(default_factory=list)
     cross_domain_rank: int = 8
     cross_domain_include_fit_domain_tests: bool = False
     layer_band_reroute: bool = False
@@ -126,6 +127,9 @@ class RunConfig:
         os.environ["PG_LAYER_PROFILES"] = "1" if self.frontier.layer_profiles else "0"
         os.environ["PG_CROSS_DOMAIN_TRANSFER"] = "1" if self.frontier.cross_domain_transfer else "0"
         os.environ["PG_CROSS_DOMAIN_FIT_DOMAINS"] = ",".join(self.frontier.cross_domain_fit_domains)
+        os.environ["PG_CROSS_DOMAIN_FIT_GROUPS"] = ";".join(
+            ",".join(group) for group in self.frontier.cross_domain_fit_groups
+        )
         os.environ["PG_CROSS_DOMAIN_RANK"] = str(self.frontier.cross_domain_rank)
         os.environ["PG_LAYER_BAND_REROUTE"] = "1" if self.frontier.layer_band_reroute else "0"
         os.environ["PG_LAYER_BAND_HALF_WIDTH"] = str(self.frontier.layer_band_half_width)

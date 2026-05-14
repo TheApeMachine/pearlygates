@@ -1,0 +1,26 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Held-out semantic-family transfer aggregated by fit and test domain.}
+\label{tab:cross-domain-transfer}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Fit & Test domain & n & Gap & Transfer nt & Transfer nm & Subspace nt & Random nt & Gap vs random \\
+\midrule
+geography & geopolitics & 1/1 & 1.719 & 0.136 & 0.188 & 0.136 & -0.006 & 0.142 \\
+geography & calendar reasoning & 1/1 & 1.742 & 0.014 & 0.087 & 0.018 & 0.025 & -0.007 \\
+geography & programming & 1/1 & 1.820 & 0.013 & 0.018 & 0.013 & -0.013 & 0.026 \\
+geography & worldline causality & 5/5 & 3.981 & 0.009 & 0.014 & 0.008 & -0.002 & 0.009 \\
+geography & arithmetic & 1/1 & 6.555 & -0.005 & 0.266 & -0.005 & 0.000 & -0.005 \\
+geography & perceptual inference & 1/1 & 7.680 & -0.013 & 0.132 & -0.011 & 0.002 & -0.013 \\
+geography & sports inference & 1/1 & 6.836 & -0.014 & 0.261 & -0.011 & 0.006 & -0.018 \\
+geography & matter physics & 1/1 & 2.508 & -0.021 & 0.205 & -0.019 & -0.005 & -0.013 \\
+geography & physical chemistry & 1/1 & 6.375 & -0.027 & 0.091 & -0.026 & 0.003 & -0.029 \\
+geography & literature & 1/1 & 4.383 & -0.195 & 0.004 & -0.217 & -0.012 & -0.206 \\
+geography+literature+sports inference & matter physics & 1/1 & 2.508 & 0.829 & 0.269 & 0.726 & -0.002 & 0.728 \\
+geography+literature+sports inference & physical chemistry & 1/1 & 6.375 & 0.357 & 0.292 & 0.343 & 0.004 & 0.339 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

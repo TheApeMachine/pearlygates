@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable, Sequence
 from typing import Any
 
 import torch
-
-
-import warnings
 
 
 def _maybe_clone(act: torch.Tensor, clone: bool) -> torch.Tensor:

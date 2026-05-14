@@ -185,6 +185,12 @@ def run(
             f"{len(eligible)} eligible evaluations; "
             f"{len(result.frontier_cross_domain_transfer) - len(eligible)} flagged thin/inverted/skipped."
         )
+        for row in result.frontier_cross_domain_summary[:8]:
+            console.print(
+                f"  fit {row.fit_domain} -> {row.test_domain}: "
+                f"transfer_nt={row.mean_transfer_nt:.3f} random_gap={row.mean_random_nt_gap:.3f} "
+                f"n={row.n_eligible}/{row.n_total}"
+            )
     if result.frontier_layer_band_reroute:
         console.print("\n[bold]Layer-band reroute ablations[/bold]")
         for row in result.frontier_layer_band_reroute:

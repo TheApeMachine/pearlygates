@@ -145,7 +145,46 @@ class CrossDomainTransferResult:
     random_nm_sd: float | None
     clean_target_gap: float
     clean_margin_gap: float
+    fit_domains: str = ""
+    n_fit_domains: int = 1
+    random_nt_gap: float = field(init=False)
+    random_nm_gap: float = field(init=False)
+    random_nt_z: float = field(init=False)
+    random_nm_z: float = field(init=False)
     skipped_reason: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "random_nt_gap", finite_difference(self.subspace_nt, self.random_nt_mean))
+        object.__setattr__(self, "random_nm_gap", finite_difference(self.subspace_nm, self.random_nm_mean))
+        object.__setattr__(self, "random_nt_z", finite_z_score(self.subspace_nt, self.random_nt_mean, self.random_nt_sd))
+        object.__setattr__(self, "random_nm_z", finite_z_score(self.subspace_nm, self.random_nm_mean, self.random_nm_sd))
+        if not self.fit_domains:
+            object.__setattr__(self, "fit_domains", self.fit_domain)
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class CrossDomainAggregateResult:
+    fit_domain: str
+    fit_domains: str
+    test_domain: str
+    n_total: int
+    n_eligible: int
+    n_skipped: int
+    n_fit: int
+    n_fit_domains: int
+    rank: int
+    mean_clean_target_gap: float
+    mean_transfer_nt: float
+    mean_transfer_nm: float
+    mean_subspace_nt: float
+    mean_random_nt: float
+    mean_random_nt_gap: float
+    mean_random_nt_z: float
+    mean_full_nt: float
+    mean_full_nm: float
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -196,6 +235,61 @@ def finite_mean_sd(values: Sequence[float]) -> tuple[float | None, float | None]
     if len(finite) == 1:
         return statistics.mean(finite), 0.0
     return statistics.mean(finite), statistics.stdev(finite)
+
+
+def finite_value(value: float | None) -> float | None:
+    if value is None:
+        return None
+    value = float(value)
+    if math.isnan(value) or math.isinf(value):
+        return None
+    return value
+
+
+def finite_difference(left: float | None, right: float | None) -> float:
+    left_value = finite_value(left)
+    right_value = finite_value(right)
+    if left_value is None or right_value is None:
+        return float("nan")
+    return left_value - right_value
+
+
+def finite_z_score(value: float | None, mean: float | None, sd: float | None) -> float:
+    value_f = finite_value(value)
+    mean_f = finite_value(mean)
+    sd_f = finite_value(sd)
+    if value_f is None or mean_f is None or sd_f is None or sd_f <= 1e-12:
+        return float("nan")
+    return (value_f - mean_f) / sd_f
+
+
+def finite_mean(values: Sequence[float | None]) -> float:
+    finite = [float(v) for v in values if finite_value(v) is not None]
+    return statistics.mean(finite) if finite else float("nan")
+
+
+def normalize_cross_domain_fit_groups(
+    fit_domains: Sequence[str],
+    fit_domain_groups: Sequence[Sequence[str]] | None = None,
+) -> list[tuple[str, list[str]]]:
+    groups: list[tuple[str, list[str]]] = []
+    seen: set[tuple[str, ...]] = set()
+
+    def add(domains: Sequence[str]) -> None:
+        clean = [str(domain).strip() for domain in domains if str(domain).strip()]
+        if not clean:
+            return
+        key = tuple(dict.fromkeys(clean))
+        if key in seen:
+            return
+        seen.add(key)
+        groups.append(("+".join(key), list(key)))
+
+    for domain in fit_domains:
+        add([domain])
+    for domains in fit_domain_groups or []:
+        add(domains)
+    return groups
 
 
 def collect_residual_deltas(model: Any, layers: Sequence[int], prompt_pairs: Sequence[tuple[str, str]]) -> list[torch.Tensor]:
@@ -648,6 +742,7 @@ def cross_domain_subspace_transfer(
     *,
     specs: Sequence[Any],
     fit_domains: Sequence[str],
+    fit_domain_groups: Sequence[Sequence[str]] | None = None,
     focal_layer: int,
     rank: int,
     min_abs_target_gap: float,
@@ -659,16 +754,18 @@ def cross_domain_subspace_transfer(
     for spec in specs:
         by_domain.setdefault(str(spec.domain), []).append(spec)
     rows: list[CrossDomainTransferResult] = []
-    for fit_domain in fit_domains:
-        fit_specs = by_domain.get(fit_domain, [])
+    for fit_domain, fit_domain_list in normalize_cross_domain_fit_groups(fit_domains, fit_domain_groups):
+        fit_specs = [spec for domain in fit_domain_list for spec in by_domain.get(domain, [])]
         if not fit_specs:
             continue
+        active_fit_domains = sorted({str(spec.domain) for spec in fit_specs})
+        active_fit_domain_string = ",".join(active_fit_domains)
         fit_pairs = [(spec.clean_prompt, spec.corrupt_prompt) for spec in fit_specs]
         delta_vecs = collect_residual_deltas(model, [focal_layer], fit_pairs)
         fit_rank = max(1, min(int(rank), len(delta_vecs), int(model.cfg.d_model)))
         q_rows = contrast_basis_rows(delta_vecs, rank=fit_rank)
         for test_spec in specs:
-            if not include_fit_domain_tests and str(test_spec.domain) == fit_domain:
+            if not include_fit_domain_tests and str(test_spec.domain) in active_fit_domains:
                 continue
             try:
                 baseline, result = evaluate_basis_transfer(
@@ -703,6 +800,8 @@ def cross_domain_subspace_transfer(
                         random_nm_sd=None,
                         clean_target_gap=float("nan"),
                         clean_margin_gap=float("nan"),
+                        fit_domains=active_fit_domain_string,
+                        n_fit_domains=len(active_fit_domains),
                         skipped_reason=type(exc).__name__,
                     )
                 )
@@ -732,10 +831,45 @@ def cross_domain_subspace_transfer(
                     random_nm_sd=result.random_nm_sd,
                     clean_target_gap=baseline.target_gap,
                     clean_margin_gap=baseline.margin_gap,
+                    fit_domains=active_fit_domain_string,
+                    n_fit_domains=len(active_fit_domains),
                     skipped_reason=skip,
                 )
             )
     return rows
+
+
+def cross_domain_transfer_summary(rows: Sequence[CrossDomainTransferResult]) -> list[CrossDomainAggregateResult]:
+    grouped: dict[tuple[str, str], list[CrossDomainTransferResult]] = {}
+    for row in rows:
+        grouped.setdefault((row.fit_domain, row.test_domain), []).append(row)
+    out: list[CrossDomainAggregateResult] = []
+    for (fit_domain, test_domain), group in sorted(grouped.items()):
+        eligible = [row for row in group if not row.skipped_reason]
+        first = eligible[0] if eligible else group[0]
+        out.append(
+            CrossDomainAggregateResult(
+                fit_domain=fit_domain,
+                fit_domains=first.fit_domains,
+                test_domain=test_domain,
+                n_total=len(group),
+                n_eligible=len(eligible),
+                n_skipped=len(group) - len(eligible),
+                n_fit=first.n_fit,
+                n_fit_domains=first.n_fit_domains,
+                rank=first.rank,
+                mean_clean_target_gap=finite_mean([row.clean_target_gap for row in eligible]),
+                mean_transfer_nt=finite_mean([row.transfer_nt for row in eligible]),
+                mean_transfer_nm=finite_mean([row.transfer_nm for row in eligible]),
+                mean_subspace_nt=finite_mean([row.subspace_nt for row in eligible]),
+                mean_random_nt=finite_mean([row.random_nt_mean for row in eligible]),
+                mean_random_nt_gap=finite_mean([row.random_nt_gap for row in eligible]),
+                mean_random_nt_z=finite_mean([row.random_nt_z for row in eligible]),
+                mean_full_nt=finite_mean([row.full_nt for row in eligible]),
+                mean_full_nm=finite_mean([row.full_nm for row in eligible]),
+            )
+        )
+    return out
 
 
 class TinySparseAE(nn.Module):

@@ -31,7 +31,9 @@ frontier:
   pairwise_cos: true
   layer_profiles: true
   cross_domain_transfer: true
-  cross_domain_fit_domains: [geography]
+  cross_domain_fit_domains: [geography, literature, sports_inference]
+  cross_domain_fit_groups:
+    - [geography, literature, sports_inference]
   cross_domain_rank: 8
   cross_domain_include_fit_domain_tests: false
   layer_band_reroute: true

@@ -10,8 +10,17 @@
 
 \graphicspath{{../runs/frontier/visualizations/}}
 
-\title{Low-Rank Causal Subspaces in Transformer Residual Streams}
-\author{PearlyGates contributors}
+\title{%
+  \textbf{Causal Subspaces in Residual Streams} \\[0.3em]
+  \large Low-rank mediation geometry from activation patching
+}
+
+\author{
+  Daniel Owen van Dommelen\\
+  \textit{Independent Research - WORKING DRAFT}\\
+  \texttt{theapemachine@gmail.com}
+}
+
 \date{\today}
 
 \newcommand{\clean}{\mathrm{clean}}
@@ -28,7 +37,7 @@
 \begin{abstract}
 Activation patching is usually reported as a localization procedure: identify a layer, head, or module whose replacement restores a target behavior.
 In this technical report we reframe such interventions as measurements of geometry in the residual stream.
-Using a scripted clean/corrupt benchmark suite, residual-stream patching, random subspace controls, sparse latent transfer, frozen-attention probes, and symbolic worldline contrasts, we find converging evidence that causal mediation is concentrated in partially shared low-dimensional residual subspaces.
+Using a scripted clean/corrupt benchmark suite, residual-stream patching, random subspace controls, sparse latent transfer, and frozen-attention probes, we find converging evidence that causal mediation is concentrated in partially shared low-dimensional residual subspaces.
 In the current run, an SVD basis fit to clean-corrupt residual deltas at the focal layer recovers $99.6\%$ of the full donor target-logit effect and $99.8\%$ of the full donor margin effect, while same-rank random orthonormal controls remain near zero.
 A rank-one shared/local decomposition captures $66.8\%$ of residual-delta energy across related surfaces, leaving a substantial but smaller local component.
 Layer-profile metrics show broad mediation bands rather than a single canonical mediation layer.
@@ -57,13 +66,15 @@ It should be read as a workshop-style technical report: the results are promisin
 We make four concrete contributions.
 First, we define a residual-subspace intervention that patches only the projection of the clean-corrupt residual delta onto a learned low-rank basis.
 Second, we introduce summary metrics for causal residual geometry, including transfer efficiency, pairwise delta overlap, shared/local energy, residual mediation entropy, and layer-profile distances.
-Third, we add random orthonormal subspace controls and sparse latent transfer probes.
-Fourth, we extend the same intervention framework to symbolic worldline surfaces that test narrative consistency, contradiction penalties, and causal state updates.
+Third, we add random orthonormal subspace controls, sparse latent transfer probes, and fingerprint-drift attacks that test whether apparent localization is stable under prompt perturbation.
+Fourth, we include exploratory symbolic worldline surfaces as candidate causal-state transfer tests, while treating them as preliminary rather than central evidence.
 
 \section{Related Work}
 The work builds directly on activation patching, causal tracing, and causal mediation analysis in language models \citep{pearl2001direct,meng2022rome,zhang2024activationpatching}.
 ROME used causal tracing to localize factual associations and showed that small parameter edits can change factual behavior while preserving some generalization \citep{meng2022rome}.
 Recent best-practice work emphasizes that activation patching outcomes are sensitive to corruption methods and metrics, motivating explicit metric definitions and controls \citep{zhang2024activationpatching}.
+Recent work on subspace activation patching warns that behavior-changing subspace interventions can create interpretability illusions by activating dormant or parallel pathways rather than faithfully identifying the causal feature location \citep{makelov2023subspaceillusion}.
+This motivates the present emphasis on rank-matched random controls, held-out transfer, rerouting tests, and localization-instability probes.
 
 Transformer circuits work provides the linear-algebraic view of attention, residual streams, and circuit composition that motivates the present geometric framing \citep{elhage2021framework}.
 Our frozen-attention and residual-content distinction is also informed by recent attention-focused circuit work \citep{attentionprogress2025}.
@@ -202,7 +213,7 @@ This balance is important: the mediation geometry is not fully universal, but it
 Layer-profile distributions show broad mediation bands.
 The canonical surface peaks at L12, but its effective layer count is $14.26$ out of 15 competitive residual layers and its normalized entropy is $0.981$.
 Other surfaces shift their peaks and profile shapes.
-This weakens a simple ``single layer'' interpretation and supports a distributed causal-manifold view.
+This weakens a simple ``single layer'' interpretation and supports a distributed residual-band view.
 
 \input{tables/tab_layer_profiles.tex}
 
@@ -224,8 +235,10 @@ This weakens a simple ``single layer'' interpretation and supports a distributed
 The current exported run contains two forms of rerouting evidence.
 First, the competitive residual ranking places L12 first but keeps L10, L13, and L14 close behind, suggesting a late-layer mediation band rather than an isolated site.
 Second, the fingerprint attack mutates the corrupt prompt and shifts the dominant layer from L12 to L14 while preserving positive patch recovery.
+This is an anti-localization result: the apparent best layer is unstable, but the intervention remains causally effective.
 Together these support reroutability: the model can move mediation pressure among related residual layers under surface perturbation.
 Future runs should export explicit leave-one-layer-out reroute sweeps as first-class artifacts.
+\IfFileExists{tables/tab_fingerprint_attack.tex}{\input{tables/tab_fingerprint_attack.tex}}{}
 
 \begin{figure}[t]
   \centering
@@ -246,11 +259,12 @@ It is nevertheless a useful feasibility result: causal residual directions can b
   \label{fig:latent-drift}
 \end{figure}
 
-\subsection{Worldline causal-state contrasts}
-Worldline probes test whether the same framework can handle causal narrative continuity rather than only factual recall.
+\subsection{Exploratory worldline causal-state contrasts}
+Worldline probes are exploratory surfaces for testing whether the residual-geometry framework can eventually handle causal narrative continuity rather than only factual recall.
 The symbolic worldline layer scores target-vs-distractor consistency under event-to-state updates and contradiction penalties.
 Table~\ref{tab:worldline-alignment} compares symbolic margins with model margins.
 Most straightforward cases align; adversarial cases reveal failures of either the symbolic extractor or the model preference.
+These probes are not yet primary evidence for the subspace thesis; their value is as held-out causal-state families for future cross-domain transfer.
 
 \input{tables/tab_worldline_alignment.tex}
 
@@ -298,7 +312,8 @@ Second, the benchmark suite is scripted and small; several domains contain only 
 Third, the heldout subspace test currently holds out related prompt surfaces, not entire semantic families.
 Fourth, the sparse autoencoder is a toy model; pretrained SAE transfer must be run with hook-compatible SAEs before making feature-level claims.
 Fifth, rerouting evidence is suggestive but should be strengthened with explicit leave-one-layer-out and multi-layer path interventions.
-Finally, worldline scoring currently depends on a simple symbolic extractor and should be treated as a scaffold for causal-state surfaces rather than a solved semantic parser.
+Sixth, subspace interventions can be misleading if they activate alternative pathways rather than identify the represented feature; the current random controls and drift tests reduce but do not eliminate this risk.
+Finally, worldline scoring currently depends on a simple symbolic extractor and should be treated as a scaffold for held-out causal-state surfaces rather than a solved semantic parser.
 
 \section{Future Work}
 The next phase should prioritize theory-tightening over benchmark expansion.
@@ -313,7 +328,8 @@ High-value experiments include:
 
 \paragraph{Controlled falsification controls now implemented.}
 The harness has been extended with two first-class stress tests for the next run.
-\texttt{frontier\_cross\_domain\_transfer.csv} fits the residual contrast basis on configured semantic families, such as geography, and evaluates full-vs-subspace-vs-random recovery on held-out domains.
+\texttt{frontier\_cross\_domain\_transfer.csv} fits the residual contrast basis on configured semantic families or family groups and evaluates full-vs-subspace-vs-random recovery on held-out domains.
+\texttt{frontier\_cross\_domain\_summary.csv} aggregates those rows by fit family and test family.
 Rows with inverted or thin gaps are retained with a skip reason rather than silently dropped.
 \texttt{frontier\_layer\_band\_reroute.csv} and \texttt{frontier\_layer\_band\_reroute\_rows.csv} zero contiguous residual bands around the focal layer before rerunning residual patch sweeps.
 These artifacts directly test whether the subspace story survives semantic-family transfer and whether broad mediation profiles correspond to causally reroutable bands.
@@ -323,18 +339,24 @@ These artifacts directly test whether the subspace story survives semantic-famil
 \section{Conclusion}
 The current PearlyGates results are best explained as evidence for structured causal geometry in transformer residual streams.
 Low-rank learned subspaces recover nearly all full donor patching effect while random controls collapse.
-Cosine geometry is visibly structured, shared/local decomposition is quantitatively plausible, mediation appears in broad late-layer bands, and symbolic worldline probes extend the method beyond factual recall.
+Cosine geometry is visibly structured, shared/local decomposition is quantitatively plausible, and mediation appears in broad late-layer bands whose dominant site can drift under prompt perturbation.
+Worldline probes remain exploratory candidate surfaces for later causal-state transfer tests.
 The resulting research program is not merely activation patching; it is a study of low-rank causal subspaces in residual-stream computation.
 
 \appendix
 \section{Generated Visualization Pack}
 The paper figures are drawn from the PDF visualization pack generated by \texttt{scripts/visualize\_results.py}.
-The combined report contains 37 pages, including benchmark overview, primary sweeps, surface stress tests, frontier geometry, worldline analysis, and advanced diagnostics.
+The combined report includes benchmark overview, primary sweeps, surface stress tests, frontier geometry, worldline analysis, and advanced diagnostics.
 
 \section{Artifact Reproduction}
 From the \texttt{production} directory:
 \begin{verbatim}
-uv run pearlygates run --config examples/frontier.yaml --mode frontier
+make paper
+\end{verbatim}
+This target runs the full configured experiment suite, regenerates visualizations,
+regenerates tables, and compiles the paper. The individual steps are:
+\begin{verbatim}
+uv run pearlygates run --config examples/frontier.yaml --mode all
 uv run python scripts/visualize_results.py runs/frontier
 uv run python scripts/generate_paper_tables.py runs/frontier --out-dir paper/tables
 \end{verbatim}

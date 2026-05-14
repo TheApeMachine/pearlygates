@@ -1,0 +1,58 @@
+model:
+  name: meta-llama/Llama-3.2-1B-Instruct
+  device: auto
+  dtype: auto
+  no_processing: true
+
+output_dir: runs/cross_domain
+source_snapshot: true
+
+sweep:
+  top_k: 10
+  top_k_heads: 8
+  min_abs_target_gap: 1.5
+  run_benchmark_suite: false
+  run_worldline_suite: true
+  run_worldline_audit: true
+  run_primary: true
+  run_mlp: false
+  run_heads: false
+  run_falsifications: false
+  run_stress: false
+  export_json: true
+  export_csv: true
+
+frontier:
+  enabled: true
+  random_subspace_trials: 3
+  random_subspace_seed: 0
+  subspace_holdout_pairs: 2
+  shared_local_rank: 1
+  pairwise_cos: true
+  layer_profiles: true
+  cross_domain_transfer: true
+  cross_domain_fit_domains: [geography, literature, sports_inference]
+  cross_domain_fit_groups:
+    - [geography, literature, sports_inference]
+  cross_domain_rank: 8
+  cross_domain_include_fit_domain_tests: false
+  layer_band_reroute: true
+  layer_band_half_width: 2
+  sae_steps: 80
+  sae_l1: 0.005
+  sae_topk: 32
+  attack_trials: 0
+  attack_seed: 0
+
+milestone:
+  enabled: false
+  frozen_attn: false
+  attention_path: true
+  saelens: false
+  frozen_attn_layers: []
+  attention_path_components: [pattern, value, q, k, qk, qkv, pattern_value, z]
+  saelens_topk: 32
+  sae_release: ""
+  sae_id: ""
+  sae_disk: ""
+  sae_dtype: float32

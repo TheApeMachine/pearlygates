@@ -48,6 +48,18 @@ Run the frontier probes:
 pearlygates run --config examples/frontier.yaml --mode frontier
 ```
 
+Run the full experiment suite and rebuild the paper artifacts:
+
+```bash
+make paper
+```
+
+Run the focused cross-domain falsification pass:
+
+```bash
+pearlygates run --config examples/cross_domain.yaml --mode frontier
+```
+
 Run the model-free causal-worldline preference/audit inspired by the filter prototype:
 
 ```bash
@@ -94,11 +106,11 @@ pearlygates validate-tokens --config examples/france.yaml
 
 Outputs are written under the configured `output_dir`, including `run.json`, `benchmarks.csv`, residual sweep CSVs, worldline preference/alignment/surface-selection CSVs, falsification tables, and template-stress tables.
 
-Frontier runs also export causal-geometry and falsification summaries: `frontier_subspace.csv`, `frontier_subspace_holdout.csv`, `frontier_shared_local.csv`, `frontier_cross_domain_transfer.csv`, `frontier_layer_band_reroute.csv`, `frontier_layer_band_reroute_rows.csv`, `frontier_pairwise_cosines.csv`, `frontier_layer_profiles.csv`, `frontier_layer_profile_distances.csv`, and `frontier_residual_ranking.csv`. The JSON run record includes the same full-vs-subspace transfer efficiency and shared/local residual decomposition.
+Frontier runs also export causal-geometry and falsification summaries: `frontier_subspace.csv`, `frontier_subspace_holdout.csv`, `frontier_shared_local.csv`, `frontier_cross_domain_transfer.csv`, `frontier_cross_domain_summary.csv`, `frontier_layer_band_reroute.csv`, `frontier_layer_band_reroute_rows.csv`, `frontier_pairwise_cosines.csv`, `frontier_layer_profiles.csv`, `frontier_layer_profile_distances.csv`, `frontier_residual_ranking.csv`, and `attention_path_interventions.csv`. The JSON run record includes the same full-vs-subspace transfer efficiency, shared/local residual decomposition, and attention-path intervention results.
 
 ## Project layout
 
-`pearlygates/specs.py` contains the declarative clean/corrupt benchmark suite and falsification surfaces. `pearlygates/patching.py` has the core sweeps. `pearlygates/frontier.py` contains the contrast-subspace, cross-domain transfer, layer-band reroute ablations, shared/local decomposition, layer-profile distribution metrics, toy-SAE, ranking, and fingerprint attack probes. `pearlygates/worldline.py` adds causal-state contrasts and a deterministic event-prior audit inspired by the `filter/` experiment. `pearlygates/milestone.py` contains frozen-attention and optional SAELens transfer. `pearlygates/runner.py` orchestrates a complete run. `legacy/` preserves the uploaded source files exactly as extracted from `code.txt`.
+`pearlygates/specs.py` contains the declarative clean/corrupt benchmark suite and falsification surfaces. `pearlygates/patching.py` has the core sweeps. `pearlygates/frontier.py` contains the contrast-subspace, cross-domain transfer, layer-band reroute ablations, shared/local decomposition, layer-profile distribution metrics, toy-SAE, ranking, and fingerprint attack probes. `pearlygates/worldline.py` adds causal-state contrasts and a deterministic event-prior audit inspired by the `filter/` experiment. `pearlygates/milestone.py` contains frozen-attention, Q/K/V attention-path interventions, and optional SAELens transfer. `pearlygates/runner.py` orchestrates a complete run. `legacy/` preserves the uploaded source files exactly as extracted from `code.txt`.
 
 ## Uploaded-run artifacts
 

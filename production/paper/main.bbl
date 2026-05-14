@@ -1,4 +1,4 @@
-\begin{thebibliography}{7}
+\begin{thebibliography}{8}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -32,6 +32,14 @@ Nelson Elhage, Neel Nanda, Catherine Olsson, Tom Henighan, Nicholas Joseph, Ben
 \newblock A mathematical framework for transformer circuits.
 \newblock Transformer Circuits Thread, 2021.
 \newblock URL \url{https://transformer-circuits.pub/2021/framework/index.html}.
+
+\bibitem[Makelov et~al.(2023)Makelov, Lange, and
+  Nanda]{makelov2023subspaceillusion}
+Aleksandar Makelov, Georg Lange, and Neel Nanda.
+\newblock Is this the subspace you are looking for? an interpretability
+  illusion for subspace activation patching.
+\newblock NeurIPS Workshop on Attributing Model Behavior at Scale, 2023.
+\newblock URL \url{https://arxiv.org/abs/2311.17030}.
 
 \bibitem[Meng et~al.(2022)Meng, Bau, Andonian, and Belinkov]{meng2022rome}
 Kevin Meng, David Bau, Alex Andonian, and Yonatan Belinkov.

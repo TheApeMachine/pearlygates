@@ -36,6 +36,7 @@ CSV_NAMES = {
     "falsifications": "falsifications.csv",
     "frontier_attack": "frontier_attack.csv",
     "frontier_cross_domain_transfer": "frontier_cross_domain_transfer.csv",
+    "frontier_cross_domain_summary": "frontier_cross_domain_summary.csv",
     "frontier_latent_transfer": "frontier_latent_transfer.csv",
     "frontier_layer_band_reroute": "frontier_layer_band_reroute.csv",
     "frontier_layer_band_reroute_rows": "frontier_layer_band_reroute_rows.csv",
@@ -609,7 +610,40 @@ def latent_and_attack(frames: FrameMap, _: Path) -> plt.Figure | None:
     return finish(fig)
 
 
+def fingerprint_drift_diagnostic(frames: FrameMap, _: Path) -> plt.Figure | None:
+    df = numeric(
+        frames["frontier_attack"],
+        ["baseline_layer", "shifted_layer", "drift", "mutant_target_logit", "mutant_margin", "shifted_patch_nt", "shifted_patch_nm"],
+    )
+    if df.empty:
+        return None
+    row = df.iloc[0]
+    fig = setup_fig("Fingerprint Drift Anti-Localization Diagnostic", figsize=(12.0, 7.6))
+    axes = fig.subplots(1, 2)
+    axes[0].bar(
+        ["baseline\nbest layer", "mutated\nbest layer", "absolute\ndrift"],
+        [row["baseline_layer"], row["shifted_layer"], row["drift"]],
+        color=["#54a24b", "#e45756", "#72b7b2"],
+        alpha=0.9,
+    )
+    axes[0].set_ylabel("layer / drift")
+    axes[0].grid(axis="y", alpha=0.25)
+    axes[1].bar(["shifted nt", "shifted nm"], [row["shifted_patch_nt"], row["shifted_patch_nm"]], color=["#4c78a8", "#f58518"])
+    axes[1].axhline(0.0, color="black", lw=1, alpha=0.35)
+    axes[1].axhline(1.0, color="black", lw=1, alpha=0.25)
+    axes[1].set_ylabel("normalized recovery")
+    axes[1].grid(axis="y", alpha=0.25)
+    prompt = str(row.get("mutated_corrupt_prompt", ""))
+    if prompt:
+        fig.text(0.5, 0.05, textwrap.fill(prompt, width=120), ha="center", va="bottom", fontsize=8)
+    return finish(fig)
+
+
 def cross_domain_transfer_heatmap(frames: FrameMap, _: Path) -> plt.Figure | None:
+    summary = numeric(frames["frontier_cross_domain_summary"], ["mean_transfer_nt"])
+    if not summary.empty:
+        matrix = summary.pivot_table(index="fit_domain", columns="test_domain", values="mean_transfer_nt", aggfunc="mean")
+        return heatmap_page("Cross-Domain Held-Out Transfer Efficiency (nt)", matrix, cmap="magma", cbar_label="subspace/full")
     df = frames["frontier_cross_domain_transfer"]
     if df.empty:
         return None
@@ -623,6 +657,27 @@ def cross_domain_transfer_heatmap(frames: FrameMap, _: Path) -> plt.Figure | Non
 
 
 def cross_domain_random_gap(frames: FrameMap, _: Path) -> plt.Figure | None:
+    summary = numeric(frames["frontier_cross_domain_summary"], ["mean_transfer_nt", "mean_random_nt_gap", "mean_random_nt_z"])
+    if not summary.empty:
+        df = summary[summary["n_eligible"].fillna(0).astype(int) > 0].copy()
+        if df.empty:
+            return None
+        df = df.sort_values("mean_transfer_nt")
+        labels = [f"{short_label(row.fit_domain, 14)} -> {short_label(row.test_domain, 18)}" for row in df.itertuples()]
+        y = np.arange(len(df))
+        fig = setup_fig("Cross-Domain Aggregate Transfer vs Random Control", figsize=dynamic_figsize(rows=len(df), cols=2, base=(12.0, 8.5), row_height=0.36))
+        axes = fig.subplots(1, 2, sharey=True)
+        axes[0].barh(y, df["mean_transfer_nt"], color="#4c78a8")
+        axes[0].axvline(1.0, color="black", lw=1, alpha=0.35)
+        axes[0].set_xlabel("mean transfer nt")
+        axes[0].set_yticks(y, labels)
+        axes[0].invert_yaxis()
+        axes[1].barh(y, df["mean_random_nt_gap"], color="#e45756")
+        axes[1].axvline(0.0, color="black", lw=1, alpha=0.35)
+        axes[1].set_xlabel("mean subspace nt - random nt")
+        for ax in axes:
+            ax.grid(axis="x", alpha=0.25)
+        return finish(fig)
     df = frames["frontier_cross_domain_transfer"]
     if df.empty:
         return None
@@ -632,7 +687,10 @@ def cross_domain_random_gap(frames: FrameMap, _: Path) -> plt.Figure | None:
         return None
     df["gap_vs_random"] = df["subspace_nt"] - df["random_nt_mean"]
     df = df.sort_values("transfer_nt")
-    labels = [short_label(x, 28) for x in df["test_id"]]
+    labels = [
+        f"{short_label(row.fit_domain, 12)} -> {short_label(row.test_id, 20)}"
+        for row in df.itertuples()
+    ]
     y = np.arange(len(df))
     fig = setup_fig("Cross-Domain Subspace Transfer vs Random Control", figsize=dynamic_figsize(rows=len(df), cols=2, base=(12.0, 8.5), row_height=0.36))
     axes = fig.subplots(1, 2, sharey=True)
@@ -1254,7 +1312,7 @@ def write_report(run_dir: Path, output_dir: Path, section_name: str, pages: list
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("run_dir", nargs="?", default="runs/frontier", type=Path)
+    parser.add_argument("run_dir", nargs="?", default="paper", type=Path)
     parser.add_argument("--output-dir", type=Path, default=None)
     args = parser.parse_args()
 
@@ -1305,6 +1363,7 @@ def main() -> None:
             worldline_margin_residuals,
             worldline_candidate_phase,
             attention_path_summary,
+            fingerprint_drift_diagnostic,
         ],
     }
     all_pages: list[PageFn] = []

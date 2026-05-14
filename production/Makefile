@@ -4,10 +4,18 @@ ifeq ($(SOURCE_DUMP),1)
 SOURCE_DUMP_FLAG := --dump-source-stdout
 endif
 
-.PHONY: run test smoke baseline frontier milestone worldline worldline-compare parse-uploaded
+RUN_DIR ?= runs/frontier
+PAPER_RUN_CONFIG ?= examples/frontier.yaml
+
+.PHONY: run paper test smoke baseline frontier milestone worldline worldline-compare parse-uploaded
 
 run:
 	uv run pearlygates run --config examples/frontier.yaml --mode all $(SOURCE_DUMP_FLAG)
+
+paper:
+	uv run pearlygates run --config $(PAPER_RUN_CONFIG) --mode all $(SOURCE_DUMP_FLAG)
+	uv run python scripts/visualize_results.py $(RUN_DIR)
+	$(MAKE) -C paper all RUN_DIR=$(RUN_DIR)
 
 test:
 	uv run pytest

@@ -199,6 +199,42 @@ def layer_profiles_table(run_dir: Path, out_dir: Path) -> None:
     )
 
 
+def fingerprint_attack_table(run_dir: Path, out_dir: Path) -> None:
+    df = read_csv(run_dir / "frontier_attack.csv")
+    if df.empty:
+        return
+    for col in [
+        "baseline_layer",
+        "shifted_layer",
+        "drift",
+        "mutant_target_logit",
+        "mutant_margin",
+        "shifted_patch_nt",
+        "shifted_patch_nm",
+    ]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    row = df.iloc[0]
+    rows = [
+        [
+            int(row["baseline_layer"]) if np.isfinite(row["baseline_layer"]) else "--",
+            int(row["shifted_layer"]) if np.isfinite(row["shifted_layer"]) else "--",
+            int(row["drift"]) if np.isfinite(row["drift"]) else "--",
+            fmt(row["mutant_target_logit"]),
+            fmt(row["mutant_margin"]),
+            fmt(row["shifted_patch_nt"]),
+            fmt(row["shifted_patch_nm"]),
+            tex_escape(str(row.get("mutated_corrupt_prompt", ""))[:90]),
+        ]
+    ]
+    write_table(
+        out_dir / "tab_fingerprint_attack.tex",
+        "Fingerprint-drift attack. A surface perturbation shifts the best residual layer while preserving positive patch recovery.",
+        "tab:fingerprint-attack",
+        ["Base L", "Shifted L", "Drift", "Target logit", "Margin", "nt", "nm", "Mutated corrupt prompt"],
+        rows,
+    )
+
+
 def worldline_table(run_dir: Path, out_dir: Path) -> None:
     df = read_csv(run_dir / "worldline_model_alignment.csv")
     if df.empty:
@@ -226,6 +262,47 @@ def worldline_table(run_dir: Path, out_dir: Path) -> None:
 
 
 def cross_domain_table(run_dir: Path, out_dir: Path) -> None:
+    summary = read_csv(run_dir / "frontier_cross_domain_summary.csv")
+    if not summary.empty:
+        for col in [
+            "mean_clean_target_gap",
+            "mean_transfer_nt",
+            "mean_transfer_nm",
+            "mean_subspace_nt",
+            "mean_random_nt",
+            "mean_random_nt_gap",
+            "n_eligible",
+            "n_total",
+        ]:
+            summary[col] = pd.to_numeric(summary[col], errors="coerce")
+        summary = summary[summary["n_eligible"].fillna(0) > 0].copy()
+        if not summary.empty:
+            summary = summary.sort_values(
+                ["fit_domain", "mean_transfer_nt"],
+                ascending=[True, False],
+            ).head(12)
+            rows = [
+                [
+                    tex_escape(label(row["fit_domain"])),
+                    tex_escape(label(row["test_domain"])),
+                    f"{int(row['n_eligible'])}/{int(row['n_total'])}",
+                    fmt(row["mean_clean_target_gap"]),
+                    fmt(row["mean_transfer_nt"]),
+                    fmt(row["mean_transfer_nm"]),
+                    fmt(row["mean_subspace_nt"]),
+                    fmt(row["mean_random_nt"]),
+                    fmt(row["mean_random_nt_gap"]),
+                ]
+                for _, row in summary.iterrows()
+            ]
+            write_table(
+                out_dir / "tab_cross_domain_transfer.tex",
+                "Held-out semantic-family transfer aggregated by fit and test domain.",
+                "tab:cross-domain-transfer",
+                ["Fit", "Test domain", "n", "Gap", "Transfer nt", "Transfer nm", "Subspace nt", "Random nt", "Gap vs random"],
+                rows,
+            )
+            return
     df = read_csv(run_dir / "frontier_cross_domain_transfer.csv")
     if df.empty:
         return
@@ -326,6 +403,7 @@ def main() -> None:
     subspace_table(args.run_dir, args.out_dir)
     shared_local_table(args.run_dir, args.out_dir)
     layer_profiles_table(args.run_dir, args.out_dir)
+    fingerprint_attack_table(args.run_dir, args.out_dir)
     worldline_table(args.run_dir, args.out_dir)
     cross_domain_table(args.run_dir, args.out_dir)
     layer_band_table(args.run_dir, args.out_dir)

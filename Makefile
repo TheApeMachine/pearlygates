@@ -1,6 +1,7 @@
 # One command runs the whole scripted harness (slow: 3× model load).
 #   make                  # default — baseline + frontier + milestone_all
 #   make quick             # baseline only (faster, one load)
+#   make paper             # production full suite + visualizations + paper PDF
 #
 # Overrides (optional): RUN_MODES="baseline frontier", SOURCE_DUMP_ONCE=0 …
 
@@ -22,12 +23,13 @@ RUN_MODES ?= baseline frontier milestone_all
 # Snapshot repo sources on subprocess 1 only (benchmark_specs, main, frontier_lab, milestone_interp).
 SOURCE_DUMP_ONCE ?= 1
 
-.PHONY: help install run quick run-full run-all run-baseline run-frontier run-milestone-attn run-milestone-all
+.PHONY: help install run quick paper run-full run-all run-baseline run-frontier run-milestone-attn run-milestone-all
 
 help:
 	@echo "pearlygates"
 	@echo "  make               — full run (baseline + frontier + milestone_all), sources dumped once"
 	@echo "  make quick         — baseline only, one subprocess"
+	@echo "  make paper         — production full suite + visualizations + paper PDF"
 	@echo "  make install        — create .venv + pip install -r requirements.txt"
 	@echo ""
 	@echo "advanced: RUN_MODES=\"baseline frontier milestone_attn\" make run  (omit SAELens pass)"
@@ -72,6 +74,9 @@ run:
 
 quick:
 	@$(MAKE) run RUN_MODES=baseline SOURCE_DUMP_ONCE=0
+
+paper:
+	@$(MAKE) -C production paper
 
 # Aliases — same as `make` / `make run`
 run-full run-all:

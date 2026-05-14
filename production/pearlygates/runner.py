@@ -9,6 +9,7 @@ from typing import Any
 
 from .config import RunConfig
 from .frontier import (
+    CrossDomainAggregateResult,
     CrossDomainTransferResult,
     FingerprintAttackResult,
     LatentTransferResult,
@@ -18,6 +19,7 @@ from .frontier import (
     SharedLocalDecompositionResult,
     SubspacePatchResult,
     cross_domain_subspace_transfer,
+    cross_domain_transfer_summary,
     default_layer_bands,
     fingerprint_attack,
     layer_band_reroute,
@@ -107,6 +109,7 @@ class PearlyGatesRun:
     frontier_layer_profiles: list[LayerProfileResult] = field(default_factory=list)
     frontier_layer_profile_distances: list[LayerProfileDistance] = field(default_factory=list)
     frontier_cross_domain_transfer: list[CrossDomainTransferResult] = field(default_factory=list)
+    frontier_cross_domain_summary: list[CrossDomainAggregateResult] = field(default_factory=list)
     frontier_layer_band_reroute: list[LayerBandRerouteResult] = field(default_factory=list)
     frontier_layer_band_reroute_rows: list[PatchResult] = field(default_factory=list)
     frontier_pairwise_cosines: list[tuple[int, int, float]] = field(default_factory=list)
@@ -516,6 +519,7 @@ class PearlyGatesRunner:
                 self.model,
                 specs=self._cross_domain_specs(),
                 fit_domains=self.config.frontier.cross_domain_fit_domains,
+                fit_domain_groups=self.config.frontier.cross_domain_fit_groups,
                 focal_layer=best_den.layer,
                 rank=self.config.frontier.cross_domain_rank,
                 min_abs_target_gap=self.config.sweep.min_abs_target_gap,
@@ -523,6 +527,7 @@ class PearlyGatesRunner:
                 random_trials=self.config.frontier.random_subspace_trials,
                 random_seed=self.config.frontier.random_subspace_seed,
             )
+            run.frontier_cross_domain_summary = cross_domain_transfer_summary(run.frontier_cross_domain_transfer)
         if self.config.frontier.layer_band_reroute:
             bands = default_layer_bands(
                 best_den.layer,
@@ -727,6 +732,11 @@ class PearlyGatesRunner:
                 write_csv(
                     self.output_dir / "frontier_cross_domain_transfer.csv",
                     [row.to_dict() for row in run.frontier_cross_domain_transfer],
+                )
+            if run.frontier_cross_domain_summary:
+                write_csv(
+                    self.output_dir / "frontier_cross_domain_summary.csv",
+                    [row.to_dict() for row in run.frontier_cross_domain_summary],
                 )
             if run.frontier_layer_band_reroute:
                 write_csv(

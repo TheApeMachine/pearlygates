@@ -17,12 +17,16 @@ The production frontier config now enables:
 ```yaml
 frontier:
   cross_domain_transfer: true
-  cross_domain_fit_domains: [geography]
+  cross_domain_fit_domains: [geography, literature, sports_inference]
+  cross_domain_fit_groups:
+    - [geography, literature, sports_inference]
   cross_domain_rank: 8
   cross_domain_include_fit_domain_tests: false
 ```
 
-This exports `frontier_cross_domain_transfer.csv`.
+This exports raw rows in `frontier_cross_domain_transfer.csv` and aggregate fit-domain/test-domain summaries in `frontier_cross_domain_summary.csv`.
+
+For a focused run that prioritizes these falsification artifacts while skipping SAELens and the broad stress suite, use `examples/cross_domain.yaml`.
 
 Interpretation:
 
@@ -93,6 +97,17 @@ Near-term controls:
 - cross-domain transfer from factual recall to worldline state updates.
 
 The key discipline: do not claim stable world models yet. The present evidence supports causal-state surfaces and residual geometry probes, not universal semantic manifolds.
+
+## Epistemic guardrails
+
+Subspace patching can produce behavior-changing interventions without faithfully identifying the represented feature. The program should therefore keep every subspace result paired with:
+
+- rank-matched random controls;
+- held-out semantic-family transfer;
+- reroute or fingerprint-drift tests;
+- explicit skip reasons for thin or inverted clean/corrupt gaps.
+
+Worldline probes stay exploratory until they enter this same control stack as held-out causal-state transfer surfaces.
 
 ## Replication standard
 

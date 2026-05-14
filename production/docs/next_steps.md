@@ -2,7 +2,7 @@
 
 The project is now a residual-stream causal-subspace program, not a benchmark collection. Additional benchmark breadth should be secondary to tests that tighten or falsify the central claim.
 
-The highest-value next experiment is held-out semantic-family transfer: fit the residual delta basis on one semantic family, hold out different families, and report full-vs-subspace-vs-random recovery. The harness now exports this as `frontier_cross_domain_transfer.csv`; the next scientific step is to run it across model families and interpret where transfer collapses.
+The highest-value next experiment is held-out semantic-family transfer: fit the residual delta basis on one semantic family or a factual-recall family group, hold out different families, and report full-vs-subspace-vs-random recovery. The harness now exports raw rows in `frontier_cross_domain_transfer.csv` and domain aggregates in `frontier_cross_domain_summary.csv`; the next scientific step is to run it across model families and interpret where transfer collapses.
 
 The second is causal-band falsification. The harness now exports `frontier_layer_band_reroute.csv` and `frontier_layer_band_reroute_rows.csv` for contiguous layer ablations around the focal layer. Use these to measure reroute emergence curves, entropy changes, and subspace stability under layer removal.
 

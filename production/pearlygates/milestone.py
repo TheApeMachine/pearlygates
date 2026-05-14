@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
-from typing import Any, Sequence
+from typing import Any
 
 import torch
 
 from .hooks import frozen_pattern_hooks_from_cache, suffix_sequence_patch_from_cache
 from .metrics import BaselineMetrics
-from .patching import patch_metrics, token_logit
+from .patching import patch_metrics
 
 
 @dataclass(frozen=True)
