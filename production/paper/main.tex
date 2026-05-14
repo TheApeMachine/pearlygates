@@ -1,0 +1,350 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../runs/frontier/visualizations/}}
+
+\title{Low-Rank Causal Subspaces in Transformer Residual Streams}
+\author{PearlyGates contributors}
+\date{\today}
+
+\newcommand{\clean}{\mathrm{clean}}
+\newcommand{\corrupt}{\mathrm{corrupt}}
+\newcommand{\patch}{\mathrm{patch}}
+\newcommand{\nt}{\mathrm{nt}}
+\newcommand{\nm}{\mathrm{nm}}
+\newcommand{\rank}{\mathrm{rank}}
+\newcommand{\TE}{\mathrm{TransferEfficiency}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Activation patching is usually reported as a localization procedure: identify a layer, head, or module whose replacement restores a target behavior.
+In this technical report we reframe such interventions as measurements of geometry in the residual stream.
+Using a scripted clean/corrupt benchmark suite, residual-stream patching, random subspace controls, sparse latent transfer, frozen-attention probes, and symbolic worldline contrasts, we find converging evidence that causal mediation is concentrated in partially shared low-dimensional residual subspaces.
+In the current run, an SVD basis fit to clean-corrupt residual deltas at the focal layer recovers $99.6\%$ of the full donor target-logit effect and $99.8\%$ of the full donor margin effect, while same-rank random orthonormal controls remain near zero.
+A rank-one shared/local decomposition captures $66.8\%$ of residual-delta energy across related surfaces, leaving a substantial but smaller local component.
+Layer-profile metrics show broad mediation bands rather than a single canonical mediation layer.
+These findings suggest that residual-stream causal mediation is geometrically concentrated, partially shared across related surfaces, locally adaptable, and reroutable under perturbation.
+\end{abstract}
+
+\section{Introduction}
+Mechanistic interpretability aims to explain trained neural networks by identifying internal computations that causally support model behavior.
+Activation patching and causal tracing are central tools for this task: a clean activation is inserted into a corrupted forward pass and the resulting behavioral restoration is measured \citep{meng2022rome,zhang2024activationpatching}.
+The default interpretation of such experiments is often localization: a component is important if patching that component restores an output.
+
+This report argues that, for residual-stream interventions, the more informative object is not an isolated layer but a \emph{causal residual subspace}.
+The central claim is:
+\begin{quote}
+Causal mediation lives in partially shared low-dimensional residual subspaces that are robust across related surfaces but reroutable under intervention.
+\end{quote}
+The evidence is not any single patching score.
+It is the convergence of four probes: low-rank subspace transfer, non-random cosine geometry, shared/local residual decomposition, and rerouting or drift of dominant mediation sites under perturbation.
+
+PearlyGates is the experimental harness used in this report.
+It runs scripted clean/corrupt contrasts through TransformerLens-style hooks \citep{transformerlens}, records target-token and target-minus-distractor margin trajectories, and exports both raw CSV artifacts and PDF visualizations.
+The present report is generated from the artifacts in \texttt{runs/frontier}.
+It should be read as a workshop-style technical report: the results are promising but still limited to one model configuration and a deliberately small benchmark suite.
+
+\paragraph{Contributions.}
+We make four concrete contributions.
+First, we define a residual-subspace intervention that patches only the projection of the clean-corrupt residual delta onto a learned low-rank basis.
+Second, we introduce summary metrics for causal residual geometry, including transfer efficiency, pairwise delta overlap, shared/local energy, residual mediation entropy, and layer-profile distances.
+Third, we add random orthonormal subspace controls and sparse latent transfer probes.
+Fourth, we extend the same intervention framework to symbolic worldline surfaces that test narrative consistency, contradiction penalties, and causal state updates.
+
+\section{Related Work}
+The work builds directly on activation patching, causal tracing, and causal mediation analysis in language models \citep{pearl2001direct,meng2022rome,zhang2024activationpatching}.
+ROME used causal tracing to localize factual associations and showed that small parameter edits can change factual behavior while preserving some generalization \citep{meng2022rome}.
+Recent best-practice work emphasizes that activation patching outcomes are sensitive to corruption methods and metrics, motivating explicit metric definitions and controls \citep{zhang2024activationpatching}.
+
+Transformer circuits work provides the linear-algebraic view of attention, residual streams, and circuit composition that motivates the present geometric framing \citep{elhage2021framework}.
+Our frozen-attention and residual-content distinction is also informed by recent attention-focused circuit work \citep{attentionprogress2025}.
+Sparse autoencoder work motivates the hypothesis that low-rank causal residual subspaces may be decomposable into sparse feature coordinates rather than arbitrary dense directions \citep{bricken2023monosemanticity}.
+
+\section{Experimental System}
+\subsection{Clean/corrupt contrasts}
+Each benchmark specifies a clean prompt, a corrupt prompt, a target token, and a distractor token.
+The clean prompt elicits the desired completion; the corrupt prompt introduces an incorrect or misleading context.
+Let $z_\ell^\clean$ and $z_\ell^\corrupt$ denote the final-position residual stream at layer $\ell$ for the clean and corrupt runs.
+The residual delta is
+\begin{equation}
+  \Delta_{\ell,i} = z_{\ell,i}^{\clean} - z_{\ell,i}^{\corrupt},
+\end{equation}
+where $i$ indexes a prompt surface.
+
+\subsection{Patch metrics}
+For a patched forward pass, the normalized target-logit restoration is
+\begin{equation}
+  \nt =
+  \frac{\mathrm{logit}_{\patch}(t)-\mathrm{logit}_{\corrupt}(t)}
+       {\mathrm{logit}_{\clean}(t)-\mathrm{logit}_{\corrupt}(t)}.
+\end{equation}
+The margin metric uses the target-minus-distractor margin $m=\mathrm{logit}(t)-\mathrm{logit}(d)$:
+\begin{equation}
+  \nm =
+  \frac{m_{\patch}-m_{\corrupt}}
+       {m_{\clean}-m_{\corrupt}}.
+\end{equation}
+Both metrics are undefined when the clean/corrupt denominator is zero or inverted.
+The final residual stream of the last block is treated as a readout upper bound and excluded from competitive layer rankings.
+
+\subsection{Low-rank residual subspace patching}
+Given residual deltas $\{\Delta_{\ell,i}\}_{i=1}^n$, we form a matrix $D_\ell=[\Delta_{\ell,1},\ldots,\Delta_{\ell,n}]$ and compute an SVD basis.
+Let $Q_r \in \mathbb{R}^{d \times r}$ be the first $r$ orthonormal basis vectors.
+Instead of patching the full clean residual, the subspace intervention patches only
+\begin{equation}
+  \Pi_{Q_r}(z_\ell^\clean - z_\ell^\mathrm{run}) =
+  Q_r Q_r^\top (z_\ell^\clean - z_\ell^\mathrm{run}).
+\end{equation}
+Transfer efficiency compares restricted recovery to the corresponding full donor patch:
+\begin{equation}
+  \TE(Q_r) = \frac{\nt_{\mathrm{subspace}}}{\nt_{\mathrm{full\ donor}}},
+  \qquad
+  \TE_m(Q_r) = \frac{\nm_{\mathrm{subspace}}}{\nm_{\mathrm{full\ donor}}}.
+\end{equation}
+Same-rank random orthonormal bases provide a geometric null control.
+
+\subsection{Shared/local decomposition}
+To test whether related surfaces share a mediation backbone, we decompose each residual delta into a shared projection and local residual:
+\begin{equation}
+  \Delta_i = Q_s Q_s^\top \Delta_i + \epsilon_i.
+\end{equation}
+The shared-energy fraction is
+\begin{equation}
+  \mathrm{SharedEnergy} =
+  \frac{1}{n}\sum_i
+  \frac{\|Q_s Q_s^\top \Delta_i\|_2^2}{\|\Delta_i\|_2^2}.
+\end{equation}
+The local-energy fraction is the residual complement.
+We also report mean alignment $\sqrt{\mathrm{SharedEnergy}_i}$ and the mean pairwise absolute cosine among residuals $\epsilon_i$.
+
+\subsection{Layer-profile distributions}
+Argmax layer summaries discard evidence for distributed mediation.
+For a sweep over residual layers, we convert positive finite scores into a layer distribution:
+\begin{equation}
+  p_\ell = \frac{\max(0,\nt_\ell)}{\sum_j \max(0,\nt_j)}.
+\end{equation}
+We report peak layer, mean layer, layer standard deviation, normalized entropy, effective layer count $\exp(H(p))$, and top-3 mass.
+Profile distances use symmetric KL divergence and one-dimensional Earth mover distance over ordered layer bins.
+
+\section{Results}
+\subsection{Benchmark overview}
+The suite contains factual, arithmetic, perceptual, physical, programming, sports, and worldline-style contrasts.
+Table~\ref{tab:domain-summary} summarizes the benchmark domains.
+Figure~\ref{fig:overview} shows recovery fractions across benchmark cases.
+
+\input{tables/tab_domain_summary.tex}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=2]{00_overview.pdf}
+  \caption{Benchmark recovery fractions for normalized target and margin effects. Missing values correspond to invalid or inverted clean/corrupt denominators.}
+  \label{fig:overview}
+\end{figure}
+
+\subsection{Low-rank residual subspaces preserve causal effects}
+The strongest result is the contrast between learned residual subspaces and random controls.
+At focal layer L12, the full donor patch achieves $\nt=1.196$ and $\nm=0.786$.
+The learned rank-8 subspace achieves $\nt=1.191$ and $\nm=0.784$, corresponding to transfer efficiencies of $0.996$ and $0.998$ respectively.
+Random same-rank orthonormal controls remain near zero.
+The holdout version, fit with two surfaces held out of the contrast-basis construction, gives the same subspace recovery in this run.
+
+\input{tables/tab_subspace_transfer.tex}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=1]{03_frontier_geometry.pdf}
+  \caption{Low-rank residual-subspace transfer compared with full donor and random controls. The learned contrast basis preserves nearly all of the full donor effect while random subspaces collapse near zero.}
+  \label{fig:subspace-transfer}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=8]{05_advanced_diagnostics.pdf}
+  \caption{Subspace-vs-random separation with random-control standard deviations. The learned subspace lies far outside the random-control distribution for both target and margin recovery.}
+  \label{fig:random-control}
+\end{figure}
+
+\subsection{Cosine geometry is non-random and clustered}
+The pairwise absolute cosine matrix over unit residual deltas shows structured overlap across surfaces.
+Across 28 surface pairs, the mean absolute cosine is $0.607$ with a range from $0.215$ to $0.969$.
+This supports the view that the residual deltas are neither arbitrary directions nor identical copies: related surfaces share a mediation backbone while retaining local perturbations.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=3]{03_frontier_geometry.pdf}
+  \caption{Pairwise absolute cosine structure among residual deltas. The visible clustering supports partially shared residual geometry across prompt surfaces.}
+  \label{fig:cosines}
+\end{figure}
+
+\subsection{Shared/local decomposition}
+The rank-one shared/local decomposition captures $66.8\%$ of residual-delta energy, leaving $33.2\%$ in surface-local residuals.
+This balance is important: the mediation geometry is not fully universal, but it is also not fragmented into unrelated prompt-specific directions.
+
+\input{tables/tab_shared_local.tex}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=4]{03_frontier_geometry.pdf}
+  \caption{Shared/local residual geometry. A rank-one shared component captures most, but not all, residual-delta energy. The remaining local component is substantial enough to encode surface-specific variation.}
+  \label{fig:shared-local}
+\end{figure}
+
+\subsection{Mediation appears in bands, not single layers}
+Layer-profile distributions show broad mediation bands.
+The canonical surface peaks at L12, but its effective layer count is $14.26$ out of 15 competitive residual layers and its normalized entropy is $0.981$.
+Other surfaces shift their peaks and profile shapes.
+This weakens a simple ``single layer'' interpretation and supports a distributed causal-manifold view.
+
+\input{tables/tab_layer_profiles.tex}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=5]{03_frontier_geometry.pdf}
+  \caption{Layer-profile summaries. Residual mediation is broad and high-entropy even when a single layer has the highest score.}
+  \label{fig:layer-profiles}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=4]{05_advanced_diagnostics.pdf}
+  \caption{PCA embedding of layer-profile distributions for falsification and template-stress surfaces. Nearby points indicate surfaces with similar mediation profiles.}
+  \label{fig:profile-pca}
+\end{figure}
+
+\subsection{Rerouting and drift}
+The current exported run contains two forms of rerouting evidence.
+First, the competitive residual ranking places L12 first but keeps L10, L13, and L14 close behind, suggesting a late-layer mediation band rather than an isolated site.
+Second, the fingerprint attack mutates the corrupt prompt and shifts the dominant layer from L12 to L14 while preserving positive patch recovery.
+Together these support reroutability: the model can move mediation pressure among related residual layers under surface perturbation.
+Future runs should export explicit leave-one-layer-out reroute sweeps as first-class artifacts.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=7]{03_frontier_geometry.pdf}
+  \caption{Competitive residual ranking. The dominant site sits inside a band of high-recovery residual layers, consistent with reroutable distributed mediation.}
+  \label{fig:ranking}
+\end{figure}
+
+\subsection{Sparse latent mediation}
+The toy sparse autoencoder transfer recovers a non-trivial fraction of the residual causal effect, with $\nt=0.686$ and $\nm=0.356$ for top-32 latent transfer.
+This is not yet evidence that production-grade SAE features explain the low-rank subspace, because the current autoencoder is small and trained inside the run.
+It is nevertheless a useful feasibility result: causal residual directions can be partially mediated through sparse latent coordinates.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=8]{03_frontier_geometry.pdf}
+  \caption{Toy sparse-latent transfer and fingerprint drift. Sparse latent transfer is partial but non-zero; prompt mutation shifts the dominant residual layer.}
+  \label{fig:latent-drift}
+\end{figure}
+
+\subsection{Worldline causal-state contrasts}
+Worldline probes test whether the same framework can handle causal narrative continuity rather than only factual recall.
+The symbolic worldline layer scores target-vs-distractor consistency under event-to-state updates and contradiction penalties.
+Table~\ref{tab:worldline-alignment} compares symbolic margins with model margins.
+Most straightforward cases align; adversarial cases reveal failures of either the symbolic extractor or the model preference.
+
+\input{tables/tab_worldline_alignment.tex}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=1]{04_worldline.pdf}
+  \caption{Symbolic worldline preference margins versus model target-minus-distractor margins. Quadrant disagreements identify high-value surfaces for later mechanistic patching.}
+  \label{fig:worldline-alignment}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth,page=11]{05_advanced_diagnostics.pdf}
+  \caption{Worldline corrupt-candidate phase space. Selected candidates are chosen for usable clean-to-corrupt target gaps, keeping symbolic coherence separate from patchability.}
+  \label{fig:worldline-candidates}
+\end{figure}
+
+\subsection{Attention routing versus residual content}
+Frozen attention-pattern grafting produces small but non-zero recovery in this run.
+This suggests that attention routing constrains mediation but does not by itself transport most of the causal content.
+That result is consistent with a residual-content view: the residual stream carries the dominant causal direction, while attention contributes routing and context selection.
+The harness now also exports component-level attention-path interventions that separate pattern-only, value-only, Q-only, K-only, QK, QKV, pattern-plus-value, and final attention-output patching where the loaded model exposes the corresponding hooks.
+\IfFileExists{tables/tab_attention_path.tex}{\input{tables/tab_attention_path.tex}}{}
+
+\section{Discussion}
+The results support a shift in interpretation.
+PearlyGates should not be framed mainly as a system for finding important layers.
+It is more naturally a system for measuring the geometry of causal mediation in residual space.
+The four strongest pillars are:
+\begin{enumerate}
+  \item \textbf{Causal residual geometry:} learned low-rank residual subspaces preserve full donor effects while random subspaces do not.
+  \item \textbf{Shared vs local mediation:} related surfaces have a strong shared component plus meaningful local residuals.
+  \item \textbf{Redundant reroutable pathways:} dominant mediation lies in bands and can drift under prompt perturbation.
+  \item \textbf{Sparse latent mediation:} sparse coordinate transfer partially preserves causal effects, motivating pretrained SAE follow-up.
+\end{enumerate}
+
+The shared/local split is especially important for scientific plausibility.
+A fully universal direction would be suspiciously brittle; a fully local set of directions would undermine the subspace story.
+The observed split, roughly two-thirds shared and one-third local, is consistent with a reusable mediation backbone modulated by prompt-specific surface geometry.
+
+\section{Limitations}
+The present report has several limitations.
+First, it is a single-model, single-run analysis.
+Second, the benchmark suite is scripted and small; several domains contain only one example and some clean/corrupt gaps are inverted.
+Third, the heldout subspace test currently holds out related prompt surfaces, not entire semantic families.
+Fourth, the sparse autoencoder is a toy model; pretrained SAE transfer must be run with hook-compatible SAEs before making feature-level claims.
+Fifth, rerouting evidence is suggestive but should be strengthened with explicit leave-one-layer-out and multi-layer path interventions.
+Finally, worldline scoring currently depends on a simple symbolic extractor and should be treated as a scaffold for causal-state surfaces rather than a solved semantic parser.
+
+\section{Future Work}
+The next phase should prioritize theory-tightening over benchmark expansion.
+High-value experiments include:
+\begin{itemize}
+  \item held-out semantic-family transfer, e.g. fit on geography and test on biology, arithmetic, or worldline state updates;
+  \item explicit leave-one-layer-out reroute sweeps and layer-band ablations;
+  \item head-subset attention-path interventions and cross-layer attention-path transfer;
+  \item pretrained SAE feature-level causal transfer;
+  \item richer worldline corrupt-candidate generation with learned event/fact extraction.
+\end{itemize}
+
+\paragraph{Controlled falsification controls now implemented.}
+The harness has been extended with two first-class stress tests for the next run.
+\texttt{frontier\_cross\_domain\_transfer.csv} fits the residual contrast basis on configured semantic families, such as geography, and evaluates full-vs-subspace-vs-random recovery on held-out domains.
+Rows with inverted or thin gaps are retained with a skip reason rather than silently dropped.
+\texttt{frontier\_layer\_band\_reroute.csv} and \texttt{frontier\_layer\_band\_reroute\_rows.csv} zero contiguous residual bands around the focal layer before rerunning residual patch sweeps.
+These artifacts directly test whether the subspace story survives semantic-family transfer and whether broad mediation profiles correspond to causally reroutable bands.
+\IfFileExists{tables/tab_cross_domain_transfer.tex}{\input{tables/tab_cross_domain_transfer.tex}}{}
+\IfFileExists{tables/tab_layer_band_reroute.tex}{\input{tables/tab_layer_band_reroute.tex}}{}
+
+\section{Conclusion}
+The current PearlyGates results are best explained as evidence for structured causal geometry in transformer residual streams.
+Low-rank learned subspaces recover nearly all full donor patching effect while random controls collapse.
+Cosine geometry is visibly structured, shared/local decomposition is quantitatively plausible, mediation appears in broad late-layer bands, and symbolic worldline probes extend the method beyond factual recall.
+The resulting research program is not merely activation patching; it is a study of low-rank causal subspaces in residual-stream computation.
+
+\appendix
+\section{Generated Visualization Pack}
+The paper figures are drawn from the PDF visualization pack generated by \texttt{scripts/visualize\_results.py}.
+The combined report contains 37 pages, including benchmark overview, primary sweeps, surface stress tests, frontier geometry, worldline analysis, and advanced diagnostics.
+
+\section{Artifact Reproduction}
+From the \texttt{production} directory:
+\begin{verbatim}
+uv run pearlygates run --config examples/frontier.yaml --mode frontier
+uv run python scripts/visualize_results.py runs/frontier
+uv run python scripts/generate_paper_tables.py runs/frontier --out-dir paper/tables
+\end{verbatim}
+To compile this paper:
+\begin{verbatim}
+cd paper
+make all
+\end{verbatim}
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

@@ -1,13 +1,19 @@
 import math
 
 from pearlygates.metrics import (
+    earth_mover_distance_1d,
+    effective_support,
     jaccard,
+    kl_divergence,
     normalized_denoise,
     normalized_denoise_margin,
+    normalized_entropy,
     normalized_noise,
     normalized_noise_margin,
     nt_nm_sign_conflict,
+    positive_score_distribution,
     robustness_surface_eligible,
+    transfer_efficiency,
 )
 
 
@@ -32,3 +38,13 @@ def test_robustness_and_conflict():
     assert not nt_nm_sign_conflict(float("nan"), -0.1)
     assert jaccard({1, 2}, {2, 3}) == 1 / 3
     assert jaccard(set(), set()) == 1.0
+
+
+def test_subspace_geometry_metrics():
+    assert transfer_efficiency(0.75, 1.5) == 0.5
+    assert math.isnan(transfer_efficiency(0.75, 0.0))
+    assert positive_score_distribution([1.0, -2.0, 3.0]) == [0.25, 0.0, 0.75]
+    assert normalized_entropy([1.0, 0.0, 0.0]) == 0.0
+    assert effective_support([0.5, 0.5]) == 2.0
+    assert kl_divergence([0.5, 0.5], [0.5, 0.5]) == 0.0
+    assert earth_mover_distance_1d([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]) == 2.0

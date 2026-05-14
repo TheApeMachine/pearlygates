@@ -8,6 +8,9 @@ from typing import Any
 import torch
 
 
+import warnings
+
+
 def _maybe_clone(act: torch.Tensor, clone: bool) -> torch.Tensor:
     return act.clone() if clone else act
 
@@ -66,6 +69,7 @@ def frozen_pattern_hooks_from_cache(donor_cache: Any, layers: Sequence[int]) -> 
                 ref = ref_det.to(device=pattern.device, dtype=pattern.dtype)
                 if ref.shape[:-2] != pattern.shape[:-2]:
                     # Batch/head mismatch; leave activation unchanged.
+                    warnings.warn(f"frozen_pattern_hook batch/head mismatch at {hk}: ref {ref.shape} vs pattern {pattern.shape}", RuntimeWarning, stacklevel=2)
                     return pattern
                 m = min(ref.shape[-1], pattern.shape[-1])
                 if m <= 0:
@@ -81,3 +85,62 @@ def frozen_pattern_hooks_from_cache(donor_cache: Any, layers: Sequence[int]) -> 
 
         hooks.append((hook_name, factory(reference, layer, hook_name)))
     return hooks
+
+
+def suffix_sequence_patch_from_cache(
+    donor_cache: Any,
+    hook_name: str,
+    *,
+    seq_dim: int = 1,
+    final_only: bool = False,
+) -> Callable:
+    """Patch a suffix-aligned sequence activation from a donor cache.
+
+    TransformerLens attention hooks such as hook_q, hook_k, hook_v, and hook_z
+    have shape [batch, pos, head, d_head]. Clean and corrupt prompts may have
+    different lengths, so this patches the shared suffix rather than assuming
+    absolute token positions match.
+    """
+
+    reference = donor_cache[hook_name].detach()
+
+    def _hook(act: torch.Tensor, hook) -> torch.Tensor:
+        if hook.name != hook_name:
+            return act
+        ref = reference.to(device=act.device, dtype=act.dtype)
+        if ref.ndim != act.ndim:
+            warnings.warn(
+                f"suffix_sequence_patch rank mismatch at {hook_name}: ref {ref.shape} vs activation {act.shape}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            return act
+        seq = seq_dim if seq_dim >= 0 else act.ndim + seq_dim
+        if seq < 0 or seq >= act.ndim:
+            warnings.warn(f"suffix_sequence_patch invalid seq_dim={seq_dim} at {hook_name}", RuntimeWarning, stacklevel=2)
+            return act
+        for dim, (ref_size, act_size) in enumerate(zip(ref.shape, act.shape, strict=True)):
+            if dim != seq and ref_size != act_size:
+                warnings.warn(
+                    f"suffix_sequence_patch non-sequence mismatch at {hook_name}: ref {ref.shape} vs activation {act.shape}",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+                return act
+        if act.shape[seq] <= 0 or ref.shape[seq] <= 0:
+            return act
+        out = act.clone()
+        ref_slice = [slice(None)] * act.ndim
+        act_slice = [slice(None)] * act.ndim
+        if final_only:
+            ref_slice[seq] = slice(ref.shape[seq] - 1, ref.shape[seq])
+            act_slice[seq] = slice(act.shape[seq] - 1, act.shape[seq])
+        else:
+            width = min(ref.shape[seq], act.shape[seq])
+            ref_slice[seq] = slice(ref.shape[seq] - width, ref.shape[seq])
+            act_slice[seq] = slice(act.shape[seq] - width, act.shape[seq])
+        out[tuple(act_slice)] = ref[tuple(ref_slice)]
+        return out
+
+    _hook.__name__ = f"suffix_sequence_patch_{hook_name.replace('.', '_')}"
+    return _hook

@@ -1,19 +1,34 @@
-.PHONY: test smoke baseline frontier milestone parse-uploaded
+SOURCE_DUMP ?= 1
+SOURCE_DUMP_FLAG :=
+ifeq ($(SOURCE_DUMP),1)
+SOURCE_DUMP_FLAG := --dump-source-stdout
+endif
+
+.PHONY: run test smoke baseline frontier milestone worldline worldline-compare parse-uploaded
+
+run:
+	uv run pearlygates run --config examples/frontier.yaml --mode all $(SOURCE_DUMP_FLAG)
 
 test:
-	pytest
+	uv run pytest
 
 smoke:
-	python -m pearlygates.cli inspect --config examples/france.yaml
+	uv run pearlygates inspect --config examples/france.yaml $(SOURCE_DUMP_FLAG)
 
 baseline:
-	pearlygates run --config examples/france.yaml --mode baseline
+	uv run pearlygates run --config examples/france.yaml --mode baseline $(SOURCE_DUMP_FLAG)
 
 frontier:
-	pearlygates run --config examples/frontier.yaml --mode frontier
+	uv run pearlygates run --config examples/frontier.yaml --mode frontier $(SOURCE_DUMP_FLAG)
 
 milestone:
-	pearlygates run --config examples/frontier.yaml --mode milestone
+	uv run pearlygates run --config examples/frontier.yaml --mode milestone $(SOURCE_DUMP_FLAG)
+
+worldline:
+	uv run pearlygates worldline-audit $(SOURCE_DUMP_FLAG)
+
+worldline-compare:
+	uv run pearlygates worldline-compare --config examples/france.yaml $(SOURCE_DUMP_FLAG)
 
 parse-uploaded:
-	python scripts/parse_uploaded_log.py /mnt/data/code.txt artifacts/uploaded_log
+	uv run python scripts/parse_uploaded_log.py /mnt/data/code.txt artifacts/uploaded_log

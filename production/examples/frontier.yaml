@@ -12,6 +12,8 @@ sweep:
   top_k_heads: 15
   min_abs_target_gap: 1.5
   run_benchmark_suite: true
+  run_worldline_suite: true
+  run_worldline_audit: true
   run_primary: true
   run_mlp: true
   run_heads: true
@@ -24,8 +26,16 @@ frontier:
   enabled: true
   random_subspace_trials: 3
   random_subspace_seed: 0
-  subspace_holdout_pairs: 0
+  subspace_holdout_pairs: 2
+  shared_local_rank: 1
   pairwise_cos: true
+  layer_profiles: true
+  cross_domain_transfer: true
+  cross_domain_fit_domains: [geography]
+  cross_domain_rank: 8
+  cross_domain_include_fit_domain_tests: false
+  layer_band_reroute: true
+  layer_band_half_width: 2
   sae_steps: 280
   sae_l1: 0.005
   sae_topk: 32
@@ -33,12 +43,14 @@ frontier:
   attack_seed: 0
 
 milestone:
-  enabled: false
+  enabled: true
   frozen_attn: false
-  saelens: false
+  attention_path: true
+  saelens: true
   frozen_attn_layers: []
+  attention_path_components: [pattern, value, q, k, qk, qkv, pattern_value, z]
   saelens_topk: 32
-  sae_release: ""
-  sae_id: ""
+  sae_release: "gemma-scope-2b-pt-res-canonical"
+  sae_id: "layer_12/width_16k/canonical"
   sae_disk: ""
   sae_dtype: float32

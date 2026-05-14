@@ -12,6 +12,8 @@ sweep:
   top_k_heads: 15
   min_abs_target_gap: 1.5
   run_benchmark_suite: true
+  run_worldline_suite: true
+  run_worldline_audit: true
   run_primary: true
   run_mlp: true
   run_heads: true
@@ -19,3 +21,7 @@ sweep:
   run_stress: true
   export_json: true
   export_csv: true
+
+frontier:
+  enabled: true
+  subspace_holdout_pairs: 2

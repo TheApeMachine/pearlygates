@@ -7,7 +7,7 @@ from typing import Any, Sequence
 
 import torch
 
-from .hooks import frozen_pattern_hooks_from_cache
+from .hooks import frozen_pattern_hooks_from_cache, suffix_sequence_patch_from_cache
 from .metrics import BaselineMetrics
 from .patching import patch_metrics, token_logit
 
@@ -19,6 +19,21 @@ class FrozenAttentionResult:
     margin: float
     nt: float
     nm: float
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class AttentionPathResult:
+    component: str
+    layers: list[int]
+    hook_names: str
+    target_logit: float
+    margin: float
+    nt: float
+    nm: float
+    skipped_reason: str = ""
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -50,15 +65,139 @@ def frozen_attention_patch(
 ) -> FrozenAttentionResult:
     patch_layers = list(layers)
     logits = model.run_with_hooks(corrupt_prompt, fwd_hooks=frozen_pattern_hooks_from_cache(clean_cache, patch_layers))
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
     tgt, dist, margin, nt, nm = patch_metrics(
         model,
         logits,
-        target_token,
-        distractor_token,
+        target_token_id,
+        distractor_token_id,
         baseline,
         direction="denoise",
     )
     return FrozenAttentionResult(layers=patch_layers, target_logit=tgt, margin=margin, nt=nt, nm=nm)
+
+
+def _attention_path_hook_specs(component: str, layers: Sequence[int]) -> list[tuple[str, str, bool]]:
+    component = component.lower().strip()
+    atoms_by_component = {
+        "pattern": ["pattern"],
+        "value": ["v"],
+        "v": ["v"],
+        "q": ["q"],
+        "k": ["k"],
+        "qk": ["q", "k"],
+        "qkv": ["q", "k", "v"],
+        "pattern_value": ["pattern", "v"],
+        "pattern+value": ["pattern", "v"],
+        "z": ["z"],
+    }
+    atoms = atoms_by_component.get(component)
+    if atoms is None:
+        raise ValueError(f"unknown attention path component: {component}")
+    specs: list[tuple[str, str, bool]] = []
+    for layer in layers:
+        for atom in atoms:
+            if atom == "pattern":
+                specs.append((f"blocks.{layer}.attn.hook_pattern", atom, False))
+            elif atom == "q":
+                specs.append((f"blocks.{layer}.attn.hook_q", atom, True))
+            elif atom in {"k", "v"}:
+                specs.append((f"blocks.{layer}.attn.hook_{atom}", atom, False))
+            elif atom == "z":
+                specs.append((f"blocks.{layer}.attn.hook_z", atom, True))
+    return specs
+
+
+def attention_path_interventions(
+    model: Any,
+    corrupt_prompt: str,
+    clean_cache: Any,
+    baseline: BaselineMetrics,
+    *,
+    target_token: str,
+    distractor_token: str,
+    layers: Sequence[int],
+    components: Sequence[str],
+) -> list[AttentionPathResult]:
+    """Patch attention-path components from clean into corrupt runs.
+
+    Components are interpreted as follows:
+    pattern patches the attention probability matrix; q patches only the final
+    query vector; k and v patch suffix-aligned key/value source positions; z
+    patches the final per-head attention output. Composite components combine
+    those hooks in a single corrupt forward pass.
+    """
+
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
+    patch_layers = [int(layer) for layer in layers]
+    rows: list[AttentionPathResult] = []
+    for component in components:
+        component_label = component.lower().strip()
+        try:
+            specs = _attention_path_hook_specs(component_label, patch_layers)
+        except ValueError as exc:
+            rows.append(
+                AttentionPathResult(
+                    component=component_label,
+                    layers=patch_layers,
+                    hook_names="",
+                    target_logit=float("nan"),
+                    margin=float("nan"),
+                    nt=float("nan"),
+                    nm=float("nan"),
+                    skipped_reason=str(exc),
+                )
+            )
+            continue
+        missing = [hook_name for hook_name, _atom, _final_only in specs if hook_name not in model.hook_dict]
+        if missing:
+            rows.append(
+                AttentionPathResult(
+                    component=component_label,
+                    layers=patch_layers,
+                    hook_names=",".join(hook_name for hook_name, _atom, _final_only in specs),
+                    target_logit=float("nan"),
+                    margin=float("nan"),
+                    nt=float("nan"),
+                    nm=float("nan"),
+                    skipped_reason=f"missing hooks: {','.join(missing)}",
+                )
+            )
+            continue
+        hooks = []
+        for hook_name, atom, final_only in specs:
+            if atom == "pattern":
+                hooks.extend(frozen_pattern_hooks_from_cache(clean_cache, [int(hook_name.split('.')[1])]))
+            else:
+                hooks.append(
+                    (
+                        hook_name,
+                        suffix_sequence_patch_from_cache(clean_cache, hook_name, seq_dim=1, final_only=final_only),
+                    )
+                )
+        logits = model.run_with_hooks(corrupt_prompt, fwd_hooks=hooks)
+        tgt, _dist, margin, nt, nm = patch_metrics(
+            model,
+            logits,
+            target_token_id,
+            distractor_token_id,
+            baseline,
+            direction="denoise",
+        )
+        rows.append(
+            AttentionPathResult(
+                component=component_label,
+                layers=patch_layers,
+                hook_names=",".join(hook_name for hook_name, _atom, _final_only in specs),
+                target_logit=tgt,
+                margin=margin,
+                nt=nt,
+                nm=nm,
+            )
+        )
+    return rows
 
 
 def _load_saelens_sae(*, device: torch.device, release: str, sae_id: str, disk: str, dtype: str) -> Any | None:
@@ -172,11 +311,13 @@ def saelens_topk_transfer(
         return SaeLensTransferResult(hook_name, topk, float("nan"), float("nan"), float("nan"), float("nan"), "SAE d_in incompatible with activation dimension")
     hook_fn = make_saelens_transfer_hook(sae, clean_cache, corrupt_cache, hook_name=hook_name, k_latents=topk)
     logits = model.run_with_hooks(corrupt_prompt, fwd_hooks=[(hook_name, hook_fn)])
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
     tgt, dist, margin, nt, nm = patch_metrics(
         model,
         logits,
-        target_token,
-        distractor_token,
+        target_token_id,
+        distractor_token_id,
         baseline,
         direction="denoise",
     )

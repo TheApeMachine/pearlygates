@@ -74,9 +74,14 @@ def run_clean_corrupt(
     distractor_token: str,
     *,
     names_filter: Any | None = None,
-) -> tuple[BaselineMetrics, Any, Any, torch.Tensor, torch.Tensor]:
+    cache_corrupt: bool = True,
+) -> tuple[BaselineMetrics, Any, Any | None, torch.Tensor, torch.Tensor]:
     clean_logits, clean_cache = model.run_with_cache(clean_prompt, names_filter=names_filter)
-    corrupt_logits, corrupt_cache = model.run_with_cache(corrupt_prompt, names_filter=names_filter)
+    if cache_corrupt:
+        corrupt_logits, corrupt_cache = model.run_with_cache(corrupt_prompt, names_filter=names_filter)
+    else:
+        corrupt_logits = model(corrupt_prompt)
+        corrupt_cache = None
     baseline = baseline_for_logits(
         model,
         clean_logits,
@@ -87,17 +92,21 @@ def run_clean_corrupt(
     return baseline, clean_cache, corrupt_cache, clean_logits, corrupt_logits
 
 
+def token_id_logit(logits: torch.Tensor, token_id: int) -> float:
+    return float(logits[0, -1, token_id].item())
+
+
 def patch_metrics(
     model: Any,
     patched_logits: torch.Tensor,
-    target_token: str,
-    distractor_token: str,
+    target_token_id: int,
+    distractor_token_id: int,
     baseline: BaselineMetrics,
     *,
     direction: str,
 ) -> tuple[float, float, float, float, float]:
-    tgt = token_logit(model, patched_logits, target_token)
-    dist = token_logit(model, patched_logits, distractor_token)
+    tgt = token_id_logit(patched_logits, target_token_id)
+    dist = token_id_logit(patched_logits, distractor_token_id)
     margin = tgt - dist
     if direction == "denoise":
         nt = normalized_denoise(tgt, baseline.corrupt_tgt, baseline.clean_tgt)
@@ -158,6 +167,8 @@ def sweep_resid_post_denoise(
     base_hooks: list[tuple[str, Any]] = []
     if zero_layer is not None:
         base_hooks.append((f"blocks.{zero_layer}.hook_resid_post", zero_last_pos()))
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
     for layer in range(int(model.cfg.n_layers)):
         if zero_layer is not None and layer == zero_layer:
             continue
@@ -169,8 +180,8 @@ def sweep_resid_post_denoise(
         tgt, dist, margin, nt, nm = patch_metrics(
             model,
             logits,
-            target_token,
-            distractor_token,
+            target_token_id,
+            distractor_token_id,
             baseline,
             direction="denoise",
         )
@@ -201,6 +212,8 @@ def sweep_resid_post_noise(
     prompt_label: str | None = None,
 ) -> list[PatchResult]:
     results: list[PatchResult] = []
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
     for layer in range(int(model.cfg.n_layers)):
         hook_name = f"blocks.{layer}.hook_resid_post"
         logits = model.run_with_hooks(
@@ -210,8 +223,8 @@ def sweep_resid_post_noise(
         tgt, dist, margin, nt, nm = patch_metrics(
             model,
             logits,
-            target_token,
-            distractor_token,
+            target_token_id,
+            distractor_token_id,
             baseline,
             direction="noise",
         )
@@ -241,6 +254,8 @@ def sweep_mlp_out_denoise(
     distractor_token: str,
 ) -> list[PatchResult]:
     results: list[PatchResult] = []
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
     for layer in range(int(model.cfg.n_layers)):
         hook_name = f"blocks.{layer}.hook_mlp_out"
         logits = model.run_with_hooks(
@@ -250,8 +265,8 @@ def sweep_mlp_out_denoise(
         tgt, dist, margin, nt, nm = patch_metrics(
             model,
             logits,
-            target_token,
-            distractor_token,
+            target_token_id,
+            distractor_token_id,
             baseline,
             direction="denoise",
         )
@@ -279,6 +294,8 @@ def sweep_attn_z_denoise(
     distractor_token: str,
 ) -> list[PatchResult]:
     results: list[PatchResult] = []
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
     for layer in range(int(model.cfg.n_layers)):
         hook_name = f"blocks.{layer}.attn.hook_z"
         for head in range(int(model.cfg.n_heads)):
@@ -289,8 +306,8 @@ def sweep_attn_z_denoise(
             tgt, dist, margin, nt, nm = patch_metrics(
                 model,
                 logits,
-                target_token,
-                distractor_token,
+                target_token_id,
+                distractor_token_id,
                 baseline,
                 direction="denoise",
             )

@@ -27,6 +27,8 @@ class SweepConfig:
     top_k_heads: int = 15
     min_abs_target_gap: float = 1.5
     run_benchmark_suite: bool = True
+    run_worldline_suite: bool = False
+    run_worldline_audit: bool = True
     run_primary: bool = True
     run_mlp: bool = True
     run_heads: bool = True
@@ -42,7 +44,15 @@ class FrontierConfig:
     random_subspace_trials: int = 3
     random_subspace_seed: int = 0
     subspace_holdout_pairs: int = 0
+    shared_local_rank: int = 1
     pairwise_cos: bool = True
+    layer_profiles: bool = True
+    cross_domain_transfer: bool = False
+    cross_domain_fit_domains: list[str] = field(default_factory=lambda: ["geography"])
+    cross_domain_rank: int = 8
+    cross_domain_include_fit_domain_tests: bool = False
+    layer_band_reroute: bool = False
+    layer_band_half_width: int = 2
     sae_steps: int = 280
     sae_l1: float = 5e-3
     sae_topk: int = 32
@@ -54,8 +64,12 @@ class FrontierConfig:
 class MilestoneConfig:
     enabled: bool = False
     frozen_attn: bool = False
+    attention_path: bool = False
     saelens: bool = False
     frozen_attn_layers: list[int] = field(default_factory=list)
+    attention_path_components: list[str] = field(
+        default_factory=lambda: ["pattern", "value", "q", "k", "qk", "qkv", "pattern_value", "z"]
+    )
     saelens_topk: int = 32
     sae_release: str = ""
     sae_id: str = ""
@@ -73,7 +87,7 @@ class RunConfig:
     source_snapshot: bool = True
 
     @staticmethod
-    def from_mapping(data: dict[str, Any]) -> "RunConfig":
+    def from_mapping(data: dict[str, Any]) -> RunConfig:
         def build(cls, key: str):
             raw = data.get(key, {}) or {}
             if not isinstance(raw, dict):
@@ -90,7 +104,7 @@ class RunConfig:
         )
 
     @staticmethod
-    def load(path: str | Path | None) -> "RunConfig":
+    def load(path: str | Path | None) -> RunConfig:
         if path is None:
             return RunConfig()
         p = Path(path)
@@ -107,7 +121,14 @@ class RunConfig:
         os.environ["PG_RANDOM_SUBSPACE_TRIALS"] = str(self.frontier.random_subspace_trials)
         os.environ["PG_RANDOM_SUBSPACE_SEED"] = str(self.frontier.random_subspace_seed)
         os.environ["PG_SUBSPACE_HOLDOUT_PAIRS"] = str(self.frontier.subspace_holdout_pairs)
+        os.environ["PG_SHARED_LOCAL_RANK"] = str(self.frontier.shared_local_rank)
         os.environ["PG_FRONTIER_PAIRWISE_COS"] = "1" if self.frontier.pairwise_cos else "0"
+        os.environ["PG_LAYER_PROFILES"] = "1" if self.frontier.layer_profiles else "0"
+        os.environ["PG_CROSS_DOMAIN_TRANSFER"] = "1" if self.frontier.cross_domain_transfer else "0"
+        os.environ["PG_CROSS_DOMAIN_FIT_DOMAINS"] = ",".join(self.frontier.cross_domain_fit_domains)
+        os.environ["PG_CROSS_DOMAIN_RANK"] = str(self.frontier.cross_domain_rank)
+        os.environ["PG_LAYER_BAND_REROUTE"] = "1" if self.frontier.layer_band_reroute else "0"
+        os.environ["PG_LAYER_BAND_HALF_WIDTH"] = str(self.frontier.layer_band_half_width)
         os.environ["PG_SAE_STEPS"] = str(self.frontier.sae_steps)
         os.environ["PG_SAE_L1"] = str(self.frontier.sae_l1)
         os.environ["PG_SAE_TOPK"] = str(self.frontier.sae_topk)
@@ -115,6 +136,8 @@ class RunConfig:
         os.environ["PG_ATTACK_SEED"] = str(self.frontier.attack_seed)
         if self.milestone.frozen_attn_layers:
             os.environ["PG_FROZEN_ATTN_LAYER"] = ",".join(map(str, self.milestone.frozen_attn_layers))
+        os.environ["PG_ATTENTION_PATH"] = "1" if self.milestone.attention_path else "0"
+        os.environ["PG_ATTENTION_PATH_COMPONENTS"] = ",".join(self.milestone.attention_path_components)
         if self.milestone.sae_release:
             os.environ["PG_SAE_RELEASE"] = self.milestone.sae_release
         if self.milestone.sae_id:

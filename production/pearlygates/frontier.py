@@ -6,15 +6,25 @@ import math
 import random
 import re
 import statistics
-from dataclasses import asdict, dataclass
-from typing import Any, Sequence
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, field
+from typing import Any
 
 import torch
 import torch.nn as nn
 
-from .hooks import last_pos_full_patch
-from .metrics import BaselineMetrics
-from .patching import patch_metrics, token_logit
+from .hooks import last_pos_full_patch, zero_last_pos
+from .metrics import (
+    BaselineMetrics,
+    PatchResult,
+    earth_mover_distance_1d,
+    effective_support,
+    kl_divergence,
+    normalized_entropy,
+    positive_score_distribution,
+    transfer_efficiency,
+)
+from .patching import baseline_for_logits, patch_metrics, token_logit, top_k_scores
 
 
 @dataclass(frozen=True)
@@ -25,10 +35,63 @@ class SubspacePatchResult:
     full_nm: float
     subspace_nt: float
     subspace_nm: float
+    transfer_nt: float = field(init=False)
+    transfer_nm: float = field(init=False)
     random_nt_mean: float | None = None
     random_nt_sd: float | None = None
     random_nm_mean: float | None = None
     random_nm_sd: float | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "transfer_nt", transfer_efficiency(self.subspace_nt, self.full_nt))
+        object.__setattr__(self, "transfer_nm", transfer_efficiency(self.subspace_nm, self.full_nm))
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class SharedLocalDecompositionResult:
+    layer: int
+    shared_rank: int
+    n_surfaces: int
+    dim: int
+    shared_energy_fraction: float
+    local_energy_fraction: float
+    mean_subspace_alignment: float
+    residual_pairwise_abs_cos_mean: float
+    residual_norm_mean: float
+    residual_norm_sd: float
+    singular_value_energy: list[float]
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class LayerProfileResult:
+    label: str
+    n_layers: int
+    active_layers: int
+    peak_layer: int
+    peak_mass: float
+    mean_layer: float
+    layer_sd: float
+    entropy: float
+    normalized_entropy: float
+    effective_layers: float
+    top3_mass: float
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class LayerProfileDistance:
+    left_label: str
+    right_label: str
+    symmetric_kl: float
+    earth_mover: float
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -62,6 +125,50 @@ class FingerprintAttackResult:
         return asdict(self)
 
 
+@dataclass(frozen=True)
+class CrossDomainTransferResult:
+    fit_domain: str
+    test_id: str
+    test_domain: str
+    layer: int
+    rank: int
+    n_fit: int
+    full_nt: float
+    full_nm: float
+    subspace_nt: float
+    subspace_nm: float
+    transfer_nt: float
+    transfer_nm: float
+    random_nt_mean: float | None
+    random_nt_sd: float | None
+    random_nm_mean: float | None
+    random_nm_sd: float | None
+    clean_target_gap: float
+    clean_margin_gap: float
+    skipped_reason: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class LayerBandRerouteResult:
+    band_label: str
+    ablated_layers: str
+    ablated_count: int
+    best_layer: int
+    best_nt: float
+    best_nm: float
+    profile_entropy: float
+    profile_effective_layers: float
+    profile_top3_mass: float
+    ablated_target_logit: float
+    ablated_margin: float
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
 def contrast_basis_rows(delta_columns: Sequence[torch.Tensor], *, rank: int, eps: float = 1e-6) -> torch.Tensor:
     if not delta_columns:
         raise ValueError("delta_columns is empty")
@@ -80,6 +187,15 @@ def random_row_orthonormal_basis(*, dim: int, rank: int, generator: torch.Genera
     rows = q.T[:rr].contiguous()
     rows = rows / torch.clamp(torch.norm(rows, dim=1, keepdim=True), min=eps)
     return rows.detach().cpu()
+
+
+def finite_mean_sd(values: Sequence[float]) -> tuple[float | None, float | None]:
+    finite = [float(v) for v in values if not math.isnan(float(v))]
+    if not finite:
+        return None, None
+    if len(finite) == 1:
+        return statistics.mean(finite), 0.0
+    return statistics.mean(finite), statistics.stdev(finite)
 
 
 def collect_residual_deltas(model: Any, layers: Sequence[int], prompt_pairs: Sequence[tuple[str, str]]) -> list[torch.Tensor]:
@@ -111,6 +227,251 @@ def pairwise_abs_cosines(vecs: Sequence[torch.Tensor]) -> list[tuple[int, int, f
         for j in range(i + 1, len(vecs)):
             rows.append((i, j, float(torch.dot(vecs[i], vecs[j]).abs().item())))
     return rows
+
+
+def shared_local_decomposition_from_deltas(
+    delta_vecs: Sequence[torch.Tensor],
+    *,
+    layer: int,
+    shared_rank: int = 1,
+    eps: float = 1e-9,
+) -> SharedLocalDecompositionResult:
+    if not delta_vecs:
+        raise ValueError("delta_vecs is empty")
+    x = torch.stack([v.reshape(-1).float().cpu() for v in delta_vecs], dim=0)
+    n_surfaces, dim = int(x.shape[0]), int(x.shape[1])
+    rank = max(1, min(int(shared_rank), n_surfaces, dim))
+    _, singular_values, vh = torch.linalg.svd(x, full_matrices=False)
+    q_rows = vh[:rank, :].contiguous()
+    projection = (x @ q_rows.T) @ q_rows
+    residual = x - projection
+
+    norm_sq = torch.clamp(torch.sum(x * x, dim=1), min=eps)
+    proj_sq = torch.sum(projection * projection, dim=1)
+    shared_fractions = torch.clamp(proj_sq / norm_sq, min=0.0, max=1.0)
+    residual_norms = torch.norm(residual, dim=1)
+
+    residual_units = [
+        (row / torch.clamp(torch.norm(row), min=eps)).detach()
+        for row in residual
+        if float(torch.norm(row).item()) > eps
+    ]
+    residual_cosines = pairwise_abs_cosines(residual_units) if len(residual_units) >= 2 else []
+    residual_cos_mean = statistics.mean(row[2] for row in residual_cosines) if residual_cosines else 0.0
+
+    energy = singular_values * singular_values
+    total_energy = float(energy.sum().item())
+    singular_energy = (
+        [float(v.item() / total_energy) for v in energy[: min(8, int(energy.numel()))]]
+        if total_energy > eps
+        else []
+    )
+
+    residual_norm_values = [float(v.item()) for v in residual_norms]
+    return SharedLocalDecompositionResult(
+        layer=layer,
+        shared_rank=rank,
+        n_surfaces=n_surfaces,
+        dim=dim,
+        shared_energy_fraction=float(shared_fractions.mean().item()),
+        local_energy_fraction=float((1.0 - shared_fractions).mean().item()),
+        mean_subspace_alignment=float(torch.sqrt(shared_fractions).mean().item()),
+        residual_pairwise_abs_cos_mean=float(residual_cos_mean),
+        residual_norm_mean=statistics.mean(residual_norm_values),
+        residual_norm_sd=statistics.stdev(residual_norm_values) if len(residual_norm_values) > 1 else 0.0,
+        singular_value_energy=singular_energy,
+    )
+
+
+def shared_local_decomposition(
+    model: Any,
+    layer: int,
+    prompt_pairs: Sequence[tuple[str, str]],
+    *,
+    shared_rank: int = 1,
+) -> SharedLocalDecompositionResult:
+    deltas = collect_residual_deltas(model, [layer], prompt_pairs)
+    return shared_local_decomposition_from_deltas(deltas, layer=layer, shared_rank=shared_rank)
+
+
+def _layer_distribution(rows: Sequence[PatchResult], *, n_layers: int) -> tuple[list[int], list[float]]:
+    by_layer = {int(row.layer): float(row.normalized_effect) for row in rows}
+    layers = list(range(n_layers))
+    weights = positive_score_distribution([by_layer.get(layer, 0.0) for layer in layers])
+    return layers, weights
+
+
+def layer_profile_from_results(
+    label: str,
+    rows: Sequence[PatchResult],
+    *,
+    n_layers: int,
+) -> LayerProfileResult:
+    layers, weights = _layer_distribution(rows, n_layers=n_layers)
+    active = [weight for weight in weights if weight > 0.0]
+    if not weights or not active:
+        return LayerProfileResult(
+            label=label,
+            n_layers=n_layers,
+            active_layers=0,
+            peak_layer=-1,
+            peak_mass=0.0,
+            mean_layer=float("nan"),
+            layer_sd=float("nan"),
+            entropy=0.0,
+            normalized_entropy=0.0,
+            effective_layers=0.0,
+            top3_mass=0.0,
+        )
+    peak_ix = max(range(len(weights)), key=lambda ix: weights[ix])
+    mean_layer = sum(layer * weight for layer, weight in zip(layers, weights, strict=True))
+    layer_sd = math.sqrt(
+        sum(((layer - mean_layer) ** 2) * weight for layer, weight in zip(layers, weights, strict=True))
+    )
+    entropy = -sum(weight * math.log(weight) for weight in weights if weight > 0.0)
+    top3_mass = sum(sorted(weights, reverse=True)[:3])
+    return LayerProfileResult(
+        label=label,
+        n_layers=n_layers,
+        active_layers=len(active),
+        peak_layer=layers[peak_ix],
+        peak_mass=weights[peak_ix],
+        mean_layer=float(mean_layer),
+        layer_sd=float(layer_sd),
+        entropy=float(entropy),
+        normalized_entropy=normalized_entropy(weights),
+        effective_layers=effective_support(weights),
+        top3_mass=float(top3_mass),
+    )
+
+
+def layer_profile_distance(
+    left_label: str,
+    left_rows: Sequence[PatchResult],
+    right_label: str,
+    right_rows: Sequence[PatchResult],
+    *,
+    n_layers: int,
+) -> LayerProfileDistance:
+    _, left = _layer_distribution(left_rows, n_layers=n_layers)
+    _, right = _layer_distribution(right_rows, n_layers=n_layers)
+    if not any(weight > 0.0 for weight in left) or not any(weight > 0.0 for weight in right):
+        return LayerProfileDistance(
+            left_label=left_label,
+            right_label=right_label,
+            symmetric_kl=float("nan"),
+            earth_mover=float("nan"),
+        )
+    return LayerProfileDistance(
+        left_label=left_label,
+        right_label=right_label,
+        symmetric_kl=0.5 * (kl_divergence(left, right) + kl_divergence(right, left)),
+        earth_mover=earth_mover_distance_1d(left, right),
+    )
+
+
+def default_layer_bands(focal_layer: int, n_layers: int, *, half_width: int = 2) -> list[tuple[str, list[int]]]:
+    focal = max(0, min(int(focal_layer), int(n_layers) - 1))
+    bands: list[tuple[str, list[int]]] = []
+
+    def add(label: str, layers: Sequence[int]) -> None:
+        clean_layers = sorted({int(layer) for layer in layers if 0 <= int(layer) < int(n_layers)})
+        if clean_layers and (label, clean_layers) not in bands:
+            bands.append((label, clean_layers))
+
+    add(f"L{focal}", [focal])
+    add(f"L{max(0, focal - 1)}-L{focal}", range(max(0, focal - 1), focal + 1))
+    add(f"L{max(0, focal - 2)}-L{focal}", range(max(0, focal - 2), focal + 1))
+    add(
+        f"L{max(0, focal - half_width)}-L{min(n_layers - 1, focal + half_width)}",
+        range(max(0, focal - half_width), min(n_layers - 1, focal + half_width) + 1),
+    )
+    return bands
+
+
+def summarize_layer_profile(label: str, rows: Sequence[PatchResult], *, n_layers: int) -> LayerProfileResult:
+    return layer_profile_from_results(label, rows, n_layers=n_layers)
+
+
+def layer_band_reroute(
+    model: Any,
+    corrupt_prompt: str,
+    clean_cache: Any,
+    baseline: BaselineMetrics,
+    *,
+    target_token: str,
+    distractor_token: str,
+    bands: Sequence[tuple[str, Sequence[int]]],
+) -> tuple[list[LayerBandRerouteResult], list[PatchResult]]:
+    summary_rows: list[LayerBandRerouteResult] = []
+    patch_rows: list[PatchResult] = []
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
+    n_layers = int(model.cfg.n_layers)
+    competitive_layers = max(0, n_layers - 1)
+
+    for label, raw_layers in bands:
+        ablated = sorted({int(layer) for layer in raw_layers if 0 <= int(layer) < n_layers})
+        base_hooks = [(f"blocks.{layer}.hook_resid_post", zero_last_pos()) for layer in ablated]
+        ablated_logits = model.run_with_hooks(corrupt_prompt, fwd_hooks=base_hooks)
+        ablated_tgt, _dist, ablated_margin, _nt, _nm = patch_metrics(
+            model,
+            ablated_logits,
+            target_token_id,
+            distractor_token_id,
+            baseline,
+            direction="denoise",
+        )
+        rows: list[PatchResult] = []
+        for layer in range(n_layers):
+            if layer in ablated:
+                continue
+            hook_name = f"blocks.{layer}.hook_resid_post"
+            logits = model.run_with_hooks(
+                corrupt_prompt,
+                fwd_hooks=[*base_hooks, (hook_name, last_pos_full_patch(clean_cache))],
+            )
+            tgt, dist, margin, nt, nm = patch_metrics(
+                model,
+                logits,
+                target_token_id,
+                distractor_token_id,
+                baseline,
+                direction="denoise",
+            )
+            rows.append(
+                PatchResult(
+                    site="hook_resid_post_den_band_reroute",
+                    layer=layer,
+                    target_logit=tgt,
+                    distractor_logit=dist,
+                    logit_margin=margin,
+                    normalized_effect=nt,
+                    normalized_margin_effect=nm,
+                    prompt_label=label,
+                    direction="denoise",
+                )
+            )
+        patch_rows.extend(rows)
+        competitive = [row for row in rows if row.layer < competitive_layers]
+        best = top_k_scores(competitive or rows, 1)[0] if rows else None
+        profile = summarize_layer_profile(label, competitive, n_layers=competitive_layers) if competitive_layers > 0 else None
+        summary_rows.append(
+            LayerBandRerouteResult(
+                band_label=label,
+                ablated_layers=",".join(str(layer) for layer in ablated),
+                ablated_count=len(ablated),
+                best_layer=best.layer if best else -1,
+                best_nt=best.normalized_effect if best else float("nan"),
+                best_nm=best.normalized_margin_effect if best else float("nan"),
+                profile_entropy=profile.normalized_entropy if profile else float("nan"),
+                profile_effective_layers=profile.effective_layers if profile else float("nan"),
+                profile_top3_mass=profile.top3_mass if profile else float("nan"),
+                ablated_target_logit=ablated_tgt,
+                ablated_margin=ablated_margin,
+            )
+        )
+    return summary_rows, patch_rows
 
 
 def make_subspace_residual_hook(clean_cache: Any, q_rows_cpu: torch.Tensor):
@@ -153,12 +514,15 @@ def subspace_patch(
     q_rows = contrast_basis_rows(delta_vecs, rank=rank)
     hook_name = f"blocks.{focal_layer}.hook_resid_post"
 
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
+
     logits_sub = model.run_with_hooks(corrupt_prompt, fwd_hooks=[(hook_name, make_subspace_residual_hook(clean_cache, q_rows))])
     _, _, _, nt_s, nm_s = patch_metrics(
         model,
         logits_sub,
-        target_token,
-        distractor_token,
+        target_token_id,
+        distractor_token_id,
         baseline,
         direction="denoise",
     )
@@ -167,8 +531,8 @@ def subspace_patch(
     _, _, _, nt_f, nm_f = patch_metrics(
         model,
         logits_full,
-        target_token,
-        distractor_token,
+        target_token_id,
+        distractor_token_id,
         baseline,
         direction="denoise",
     )
@@ -183,8 +547,8 @@ def subspace_patch(
         _, _, _, nt_r, nm_r = patch_metrics(
             model,
             logits_random,
-            target_token,
-            distractor_token,
+            target_token_id,
+            distractor_token_id,
             baseline,
             direction="denoise",
         )
@@ -205,6 +569,173 @@ def subspace_patch(
         random_nm_mean=statistics.mean(r_nm) if r_nm else None,
         random_nm_sd=statistics.stdev(r_nm) if len(r_nm) > 1 else (0.0 if r_nm else None),
     )
+
+
+def evaluate_basis_transfer(
+    model: Any,
+    *,
+    clean_prompt: str,
+    corrupt_prompt: str,
+    target_token: str,
+    distractor_token: str,
+    focal_layer: int,
+    q_rows: torch.Tensor,
+    random_trials: int,
+    random_seed: int,
+) -> tuple[BaselineMetrics, SubspacePatchResult]:
+    clean_logits, clean_cache = model.run_with_cache(clean_prompt)
+    corrupt_logits, _ = model.run_with_cache(corrupt_prompt)
+    baseline = baseline_for_logits(model, clean_logits, corrupt_logits, target_token, distractor_token)
+    hook_name = f"blocks.{focal_layer}.hook_resid_post"
+    rank = int(q_rows.shape[0])
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
+
+    logits_sub = model.run_with_hooks(corrupt_prompt, fwd_hooks=[(hook_name, make_subspace_residual_hook(clean_cache, q_rows))])
+    _, _, _, nt_s, nm_s = patch_metrics(
+        model,
+        logits_sub,
+        target_token_id,
+        distractor_token_id,
+        baseline,
+        direction="denoise",
+    )
+    logits_full = model.run_with_hooks(corrupt_prompt, fwd_hooks=[(hook_name, last_pos_full_patch(clean_cache))])
+    _, _, _, nt_f, nm_f = patch_metrics(
+        model,
+        logits_full,
+        target_token_id,
+        distractor_token_id,
+        baseline,
+        direction="denoise",
+    )
+
+    r_nt: list[float] = []
+    r_nm: list[float] = []
+    for i in range(max(0, random_trials)):
+        gen = torch.Generator()
+        gen.manual_seed(random_seed + i)
+        random_q = random_row_orthonormal_basis(dim=int(model.cfg.d_model), rank=rank, generator=gen)
+        logits_random = model.run_with_hooks(corrupt_prompt, fwd_hooks=[(hook_name, make_subspace_residual_hook(clean_cache, random_q))])
+        _, _, _, nt_r, nm_r = patch_metrics(
+            model,
+            logits_random,
+            target_token_id,
+            distractor_token_id,
+            baseline,
+            direction="denoise",
+        )
+        r_nt.append(nt_r)
+        r_nm.append(nm_r)
+    nt_mean, nt_sd = finite_mean_sd(r_nt)
+    nm_mean, nm_sd = finite_mean_sd(r_nm)
+    return baseline, SubspacePatchResult(
+        layer=focal_layer,
+        rank=rank,
+        full_nt=nt_f,
+        full_nm=nm_f,
+        subspace_nt=nt_s,
+        subspace_nm=nm_s,
+        random_nt_mean=nt_mean,
+        random_nt_sd=nt_sd,
+        random_nm_mean=nm_mean,
+        random_nm_sd=nm_sd,
+    )
+
+
+def cross_domain_subspace_transfer(
+    model: Any,
+    *,
+    specs: Sequence[Any],
+    fit_domains: Sequence[str],
+    focal_layer: int,
+    rank: int,
+    min_abs_target_gap: float,
+    include_fit_domain_tests: bool = False,
+    random_trials: int = 3,
+    random_seed: int = 0,
+) -> list[CrossDomainTransferResult]:
+    by_domain: dict[str, list[Any]] = {}
+    for spec in specs:
+        by_domain.setdefault(str(spec.domain), []).append(spec)
+    rows: list[CrossDomainTransferResult] = []
+    for fit_domain in fit_domains:
+        fit_specs = by_domain.get(fit_domain, [])
+        if not fit_specs:
+            continue
+        fit_pairs = [(spec.clean_prompt, spec.corrupt_prompt) for spec in fit_specs]
+        delta_vecs = collect_residual_deltas(model, [focal_layer], fit_pairs)
+        fit_rank = max(1, min(int(rank), len(delta_vecs), int(model.cfg.d_model)))
+        q_rows = contrast_basis_rows(delta_vecs, rank=fit_rank)
+        for test_spec in specs:
+            if not include_fit_domain_tests and str(test_spec.domain) == fit_domain:
+                continue
+            try:
+                baseline, result = evaluate_basis_transfer(
+                    model,
+                    clean_prompt=test_spec.clean_prompt,
+                    corrupt_prompt=test_spec.corrupt_prompt,
+                    target_token=test_spec.target_token,
+                    distractor_token=test_spec.distractor_token,
+                    focal_layer=focal_layer,
+                    q_rows=q_rows,
+                    random_trials=random_trials,
+                    random_seed=random_seed,
+                )
+            except Exception as exc:
+                rows.append(
+                    CrossDomainTransferResult(
+                        fit_domain=fit_domain,
+                        test_id=str(test_spec.id),
+                        test_domain=str(test_spec.domain),
+                        layer=focal_layer,
+                        rank=fit_rank,
+                        n_fit=len(fit_specs),
+                        full_nt=float("nan"),
+                        full_nm=float("nan"),
+                        subspace_nt=float("nan"),
+                        subspace_nm=float("nan"),
+                        transfer_nt=float("nan"),
+                        transfer_nm=float("nan"),
+                        random_nt_mean=None,
+                        random_nt_sd=None,
+                        random_nm_mean=None,
+                        random_nm_sd=None,
+                        clean_target_gap=float("nan"),
+                        clean_margin_gap=float("nan"),
+                        skipped_reason=type(exc).__name__,
+                    )
+                )
+                continue
+            skip = ""
+            if baseline.target_gap <= 0.0:
+                skip = "inverted_target_gap"
+            elif abs(baseline.target_gap) < min_abs_target_gap:
+                skip = "thin_target_gap"
+            rows.append(
+                CrossDomainTransferResult(
+                    fit_domain=fit_domain,
+                    test_id=str(test_spec.id),
+                    test_domain=str(test_spec.domain),
+                    layer=focal_layer,
+                    rank=fit_rank,
+                    n_fit=len(fit_specs),
+                    full_nt=result.full_nt,
+                    full_nm=result.full_nm,
+                    subspace_nt=result.subspace_nt,
+                    subspace_nm=result.subspace_nm,
+                    transfer_nt=result.transfer_nt,
+                    transfer_nm=result.transfer_nm,
+                    random_nt_mean=result.random_nt_mean,
+                    random_nt_sd=result.random_nt_sd,
+                    random_nm_mean=result.random_nm_mean,
+                    random_nm_sd=result.random_nm_sd,
+                    clean_target_gap=baseline.target_gap,
+                    clean_margin_gap=baseline.margin_gap,
+                    skipped_reason=skip,
+                )
+            )
+    return rows
 
 
 class TinySparseAE(nn.Module):
@@ -277,11 +808,13 @@ def tiny_sae_latent_transfer(
         samples.append(corrupt_train_cache[hook_name][:, -1, :].reshape(-1).detach().cpu().float())
     if not samples:
         raise ValueError("need at least one prompt pair for toy SAE training")
-    x = torch.stack(samples, dim=0).float()
+    device = next(model.parameters()).device
+    x = torch.stack(samples, dim=0).float().to(device)
     latent_dim = min(512, max(96, int(model.cfg.d_model)))
-    ae = TinySparseAE(int(model.cfg.d_model), latent_dim)
+    ae = TinySparseAE(int(model.cfg.d_model), latent_dim).to(device)
     train_tiny_sae(ae, x, steps=steps, lr=2e-3, l1=l1)
-    ae = ae.to(next(model.parameters()).device)
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
     logits = model.run_with_hooks(
         corrupt_prompt,
         fwd_hooks=[(hook_name, make_latent_transfer_hook(clean_cache, corrupt_cache, ae, k_latents=topk))],
@@ -289,8 +822,8 @@ def tiny_sae_latent_transfer(
     _, _, _, nt, nm = patch_metrics(
         model,
         logits,
-        target_token,
-        distractor_token,
+        target_token_id,
+        distractor_token_id,
         baseline,
         direction="denoise",
     )
@@ -308,6 +841,8 @@ def ranked_competitive_residual(
     exclude_layers: set[int],
 ) -> list[tuple[int, float, float]]:
     rows: list[tuple[int, float, float]] = []
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
     for layer in range(int(model.cfg.n_layers)):
         if layer in exclude_layers:
             continue
@@ -316,8 +851,8 @@ def ranked_competitive_residual(
         _, _, _, nt, nm = patch_metrics(
             model,
             logits,
-            target_token,
-            distractor_token,
+            target_token_id,
+            distractor_token_id,
             baseline,
             direction="denoise",
         )
@@ -402,11 +937,13 @@ def fingerprint_attack(
         if drift > best_drift:
             hook_name = f"blocks.{layer}.hook_resid_post"
             patched = model.run_with_hooks(candidate, fwd_hooks=[(hook_name, last_pos_full_patch(clean_cache))])
+            target_token_id = model.to_single_token(target_token)
+            distractor_token_id = model.to_single_token(distractor_token)
             _, _, _, nt, nm = patch_metrics(
                 model,
                 patched,
-                target_token,
-                distractor_token,
+                target_token_id,
+                distractor_token_id,
                 mutant_baseline,
                 direction="denoise",
             )

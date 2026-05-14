@@ -1,0 +1,29 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Aggregate benchmark behavior by semantic domain. The target gap is the clean target logit minus the corrupt target logit.}
+\label{tab:domain-summary}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrr}
+\toprule
+Domain & n & Gap & Denoise nt & Noise nt & Mode denoise layer \\
+\midrule
+arithmetic & 1 & 6.555 & 0.979 & 1.133 & 8 \\
+astronomy & 1 & -1.641 & -- & -- & 1 \\
+calendar reasoning & 1 & 1.742 & 1.821 & 1.865 & 0 \\
+cell bio & 1 & -1.219 & -- & -- & 5 \\
+climate comparison & 1 & 1.359 & 2.747 & 1.253 & 4 \\
+commonsense navigation & 1 & -1.055 & -- & -- & 0 \\
+geography & 7 & 4.413 & 1.132 & 1.299 & 12 \\
+geometry definitions & 1 & -1.844 & -- & -- & 0 \\
+geopolitics & 1 & 1.719 & 1.145 & 2.455 & 13 \\
+literature & 1 & 4.383 & 1.118 & 1.119 & 12 \\
+matter physics & 1 & 2.508 & 1.003 & 0.966 & 9 \\
+perceptual inference & 1 & 7.680 & 0.984 & 0.978 & 14 \\
+physical chemistry & 1 & 6.375 & 1.017 & 1.076 & 13 \\
+programming & 1 & 1.820 & 1.481 & 1.262 & 4 \\
+sports inference & 1 & 6.836 & 0.907 & 0.963 & 14 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

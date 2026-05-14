@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import warnings
+
 import torch
 
 from .config import ModelConfig
@@ -21,7 +23,15 @@ def preferred_device() -> str:
 
 
 def resolve_device(device: str) -> str:
-    return preferred_device() if device == "auto" else device
+    resolved = preferred_device() if device == "auto" else device
+    if resolved == "mps":
+        warnings.warn(
+            "MPS device selected. MPS support is provisional and may have numerical stability issues "
+            "with certain operations. Prefer CPU or CUDA for final claims/results.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return resolved
 
 
 def resolve_dtype(dtype: str, device: str) -> torch.dtype:

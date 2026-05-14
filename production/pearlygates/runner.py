@@ -2,24 +2,43 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from .config import RunConfig
 from .frontier import (
+    CrossDomainTransferResult,
     FingerprintAttackResult,
     LatentTransferResult,
+    LayerBandRerouteResult,
+    LayerProfileDistance,
+    LayerProfileResult,
+    SharedLocalDecompositionResult,
     SubspacePatchResult,
+    cross_domain_subspace_transfer,
+    default_layer_bands,
     fingerprint_attack,
+    layer_band_reroute,
+    layer_profile_distance,
+    layer_profile_from_results,
     pairwise_abs_cosines,
     per_pair_unit_deltas_lastpos,
     ranked_competitive_residual,
+    shared_local_decomposition,
     subspace_patch,
     tiny_sae_latent_transfer,
 )
 from .metrics import BaselineMetrics, BenchmarkOutcome, PatchResult
-from .milestone import FrozenAttentionResult, SaeLensTransferResult, frozen_attention_patch, saelens_topk_transfer
+from .milestone import (
+    AttentionPathResult,
+    FrozenAttentionResult,
+    SaeLensTransferResult,
+    attention_path_interventions,
+    frozen_attention_patch,
+    saelens_topk_transfer,
+)
 from .patching import (
     benchmark_quick,
     best_residual_competitive,
@@ -36,7 +55,21 @@ from .patching import (
     validate_single_tokens,
 )
 from .reporting import write_csv, write_json
-from .specs import AUTO_STRESS_PAIRS, BENCHMARK_SUITE, CANONICAL_FRANCE, PROMPT_VARIANTS, BenchmarkSpec, FalsificationPrompt
+from .specs import (
+    AUTO_STRESS_PAIRS,
+    BENCHMARK_SUITE,
+    CANONICAL_FRANCE,
+    PROMPT_VARIANTS,
+    BenchmarkSpec,
+    FalsificationPrompt,
+)
+from .worldline import (
+    WORLDLINE_SUITE,
+    audit_worldline_cases,
+    compare_worldline_to_model_logits,
+    score_worldline_suite,
+    worldline_corrupt_candidates,
+)
 
 
 @dataclass
@@ -58,16 +91,30 @@ class PearlyGatesRun:
     config: dict[str, Any]
     skipped_specs: list[dict[str, Any]] = field(default_factory=list)
     benchmark_outcomes: list[BenchmarkOutcome] = field(default_factory=list)
+    worldline_outcomes: list[BenchmarkOutcome] = field(default_factory=list)
+    worldline_skipped_specs: list[dict[str, Any]] = field(default_factory=list)
+    worldline_surface_rows: list[dict[str, Any]] = field(default_factory=list)
+    worldline_preference_rows: list[dict[str, Any]] = field(default_factory=list)
+    worldline_model_alignment_rows: list[dict[str, Any]] = field(default_factory=list)
+    worldline_audit_rows: list[dict[str, Any]] = field(default_factory=list)
     primary: PrimaryRun | None = None
     falsification_rows: dict[str, list[PatchResult]] = field(default_factory=dict)
     robustness: Any | None = None
     stress_rows: dict[str, list[PatchResult]] = field(default_factory=dict)
     frontier_subspace: SubspacePatchResult | None = None
+    frontier_subspace_holdout: SubspacePatchResult | None = None
+    frontier_shared_local: SharedLocalDecompositionResult | None = None
+    frontier_layer_profiles: list[LayerProfileResult] = field(default_factory=list)
+    frontier_layer_profile_distances: list[LayerProfileDistance] = field(default_factory=list)
+    frontier_cross_domain_transfer: list[CrossDomainTransferResult] = field(default_factory=list)
+    frontier_layer_band_reroute: list[LayerBandRerouteResult] = field(default_factory=list)
+    frontier_layer_band_reroute_rows: list[PatchResult] = field(default_factory=list)
     frontier_pairwise_cosines: list[tuple[int, int, float]] = field(default_factory=list)
     frontier_latent_transfer: LatentTransferResult | None = None
     frontier_ranking: list[tuple[int, float, float]] = field(default_factory=list)
     frontier_attack: FingerprintAttackResult | None = None
     frozen_attention: FrozenAttentionResult | None = None
+    attention_path_results: list[AttentionPathResult] = field(default_factory=list)
     saelens_transfer: SaeLensTransferResult | None = None
 
 
@@ -88,6 +135,18 @@ class PearlyGatesRunner:
         run = PearlyGatesRun(config=self.config.to_dict())
         if self.config.sweep.run_benchmark_suite:
             run.benchmark_outcomes, run.skipped_specs = self.run_benchmark_suite(BENCHMARK_SUITE)
+        if self.config.sweep.run_worldline_suite:
+            selected, surface_rows, surface_skipped = self.select_worldline_patch_surfaces(WORLDLINE_SUITE)
+            run.worldline_surface_rows = surface_rows
+            run.worldline_skipped_specs = surface_skipped
+            run.worldline_outcomes, benchmark_skipped = self.run_benchmark_suite(selected)
+            run.worldline_skipped_specs.extend(benchmark_skipped)
+            run.worldline_preference_rows = score_worldline_suite()
+            align_rows, align_skipped = self.run_worldline_model_alignment(WORLDLINE_SUITE)
+            run.worldline_model_alignment_rows = align_rows
+            run.worldline_skipped_specs.extend(align_skipped)
+        if self.config.sweep.run_worldline_audit:
+            run.worldline_audit_rows = audit_worldline_cases()
         if self.config.sweep.run_primary:
             run.primary = self.run_primary(CANONICAL_FRANCE)
         if self.config.sweep.run_falsifications and run.primary is not None:
@@ -99,7 +158,7 @@ class PearlyGatesRunner:
         if mode in {"frontier", "all"} or self.config.frontier.enabled:
             self.run_frontier_blocks(run)
         if mode in {"milestone", "all"} or self.config.milestone.enabled:
-            self.run_milestone_blocks(run)
+            self.run_milestone_blocks(run, mode)
         self.export(run)
         return run
 
@@ -117,6 +176,103 @@ class PearlyGatesRunner:
             else:
                 outcomes.append(outcome)
         return outcomes, skipped
+
+    def select_worldline_patch_surfaces(
+        self,
+        specs: Sequence[BenchmarkSpec],
+    ) -> tuple[list[BenchmarkSpec], list[dict[str, Any]], list[dict[str, Any]]]:
+        selected_specs: list[BenchmarkSpec] = []
+        rows: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        for spec in specs:
+            bad = validate_single_tokens(self.model, spec.target_token, spec.distractor_token)
+            if bad:
+                skipped.append({"id": spec.id, "reason": f"surface selection not single-token: {bad}"})
+                continue
+            clean_logits, _ = self.model.run_with_cache(spec.clean_prompt)
+            clean_tgt = token_logit(self.model, clean_logits, spec.target_token)
+            clean_dist = token_logit(self.model, clean_logits, spec.distractor_token)
+            clean_margin = clean_tgt - clean_dist
+            spec_rows: list[dict[str, Any]] = []
+            for candidate in worldline_corrupt_candidates(spec):
+                corrupt_logits, _ = self.model.run_with_cache(candidate.corrupt_prompt)
+                corrupt_tgt = token_logit(self.model, corrupt_logits, spec.target_token)
+                corrupt_dist = token_logit(self.model, corrupt_logits, spec.distractor_token)
+                corrupt_margin = corrupt_tgt - corrupt_dist
+                target_gap = clean_tgt - corrupt_tgt
+                margin_gap = clean_margin - corrupt_margin
+                eligible = target_gap >= self.config.sweep.min_abs_target_gap and target_gap > 0.0
+                spec_rows.append(
+                    {
+                        "benchmark_id": spec.id,
+                        "candidate": candidate.label,
+                        "selected": False,
+                        "eligible": eligible,
+                        "target_gap": target_gap,
+                        "margin_gap": margin_gap,
+                        "clean_tgt": clean_tgt,
+                        "corrupt_tgt": corrupt_tgt,
+                        "clean_margin": clean_margin,
+                        "corrupt_margin": corrupt_margin,
+                        "corrupt_prompt": candidate.corrupt_prompt,
+                    }
+                )
+            if not spec_rows:
+                skipped.append({"id": spec.id, "reason": "no worldline corrupt candidates"})
+                continue
+            # The selector optimizes for contrast strength specifically by
+            # maximizing target_gap. This ensures a strong patch signal,
+            # though it may prefer candidates that overwhelm the model over
+            # those with more subtle/informative distractor mechanisms.
+            best = max(
+                spec_rows,
+                key=lambda row: (
+                    bool(row["eligible"]),
+                    float(row["target_gap"]),
+                    float(row["margin_gap"]),
+                ),
+            )
+            best["selected"] = True
+            rows.extend(spec_rows)
+            if not best["eligible"]:
+                skipped.append(
+                    {
+                        "id": spec.id,
+                        "reason": (
+                            "no patchable worldline corrupt candidate; "
+                            f"best={best['candidate']} gap={float(best['target_gap']):+.3f}"
+                        ),
+                    }
+                )
+                continue
+            selected_specs.append(
+                replace(
+                    spec,
+                    corrupt_prompt=str(best["corrupt_prompt"]),
+                    description=f"{spec.description} Selected corrupt candidate: {best['candidate']}.",
+                )
+            )
+        return selected_specs, rows, skipped
+
+    def run_worldline_model_alignment(
+        self,
+        specs: Sequence[BenchmarkSpec],
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        rows: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        for spec in specs:
+            bad = validate_single_tokens(self.model, spec.target_token, spec.distractor_token)
+            if bad:
+                skipped.append({"id": spec.id, "reason": f"alignment not single-token: {bad}"})
+                continue
+            logits, _ = self.model.run_with_cache(spec.clean_prompt)
+            comparison = compare_worldline_to_model_logits(
+                spec,
+                model_target_logit=token_logit(self.model, logits, spec.target_token),
+                model_distractor_logit=token_logit(self.model, logits, spec.distractor_token),
+            )
+            rows.append(comparison.to_dict())
+        return rows, skipped
 
     def run_primary(self, spec: BenchmarkSpec) -> PrimaryRun:
         baseline, clean_cache, corrupt_cache, _, _ = run_clean_corrupt(
@@ -198,11 +354,13 @@ class PearlyGatesRunner:
                 (f"blocks.{l2}.hook_resid_post", last_pos_full_patch(clean_cache)),
             ],
         )
+        target_token_id = self.model.to_single_token(spec.target_token)
+        distractor_token_id = self.model.to_single_token(spec.distractor_token)
         tgt, dist, margin, nt, nm = patch_metrics(
             self.model,
             logits,
-            spec.target_token,
-            spec.distractor_token,
+            target_token_id,
+            distractor_token_id,
             baseline,
             direction="denoise",
         )
@@ -229,6 +387,7 @@ class PearlyGatesRunner:
                 variant.corrupt,
                 variant.target_token,
                 variant.distractor_token,
+                cache_corrupt=False,
             )
             rows = sweep_resid_post_denoise(
                 self.model,
@@ -259,6 +418,7 @@ class PearlyGatesRunner:
                 variant.corrupt,
                 variant.target_token,
                 variant.distractor_token,
+                cache_corrupt=False,
             )
             out[variant.label] = sweep_resid_post_denoise(
                 self.model,
@@ -323,12 +483,63 @@ class PearlyGatesRunner:
             distractor_token=spec.distractor_token,
             focal_layer=best_den.layer,
             prompt_pairs_for_contrast=pairs,
-            holdout_pairs=self.config.frontier.subspace_holdout_pairs,
+            holdout_pairs=0,
             random_trials=self.config.frontier.random_subspace_trials,
             random_seed=self.config.frontier.random_subspace_seed,
         )
+        run.frontier_shared_local = shared_local_decomposition(
+            self.model,
+            best_den.layer,
+            pairs,
+            shared_rank=self.config.frontier.shared_local_rank,
+        )
+        if self.config.frontier.subspace_holdout_pairs > 0:
+            run.frontier_subspace_holdout = subspace_patch(
+                self.model,
+                spec.corrupt_prompt,
+                clean_cache,
+                baseline,
+                target_token=spec.target_token,
+                distractor_token=spec.distractor_token,
+                focal_layer=best_den.layer,
+                prompt_pairs_for_contrast=pairs,
+                holdout_pairs=self.config.frontier.subspace_holdout_pairs,
+                random_trials=self.config.frontier.random_subspace_trials,
+                random_seed=self.config.frontier.random_subspace_seed,
+            )
         if self.config.frontier.pairwise_cos:
             run.frontier_pairwise_cosines = pairwise_abs_cosines(per_pair_unit_deltas_lastpos(self.model, best_den.layer, pairs))
+        if self.config.frontier.layer_profiles:
+            self._add_frontier_layer_profiles(run)
+        if self.config.frontier.cross_domain_transfer:
+            run.frontier_cross_domain_transfer = cross_domain_subspace_transfer(
+                self.model,
+                specs=self._cross_domain_specs(),
+                fit_domains=self.config.frontier.cross_domain_fit_domains,
+                focal_layer=best_den.layer,
+                rank=self.config.frontier.cross_domain_rank,
+                min_abs_target_gap=self.config.sweep.min_abs_target_gap,
+                include_fit_domain_tests=self.config.frontier.cross_domain_include_fit_domain_tests,
+                random_trials=self.config.frontier.random_subspace_trials,
+                random_seed=self.config.frontier.random_subspace_seed,
+            )
+        if self.config.frontier.layer_band_reroute:
+            bands = default_layer_bands(
+                best_den.layer,
+                final_residual_layer_idx(self.model),
+                half_width=self.config.frontier.layer_band_half_width,
+            )
+            summary_rows, patch_rows = layer_band_reroute(
+                self.model,
+                spec.corrupt_prompt,
+                clean_cache,
+                baseline,
+                target_token=spec.target_token,
+                distractor_token=spec.distractor_token,
+                bands=bands,
+            )
+            run.frontier_layer_band_reroute = summary_rows
+            run.frontier_layer_band_reroute_rows = patch_rows
         run.frontier_latent_transfer = tiny_sae_latent_transfer(
             self.model,
             spec.corrupt_prompt,
@@ -365,7 +576,46 @@ class PearlyGatesRunner:
             seed=self.config.frontier.attack_seed,
         )
 
-    def run_milestone_blocks(self, run: PearlyGatesRun) -> None:
+    def _cross_domain_specs(self) -> list[BenchmarkSpec]:
+        specs = list(BENCHMARK_SUITE)
+        if self.config.sweep.run_worldline_suite:
+            selected, _surface_rows, _surface_skipped = self.select_worldline_patch_surfaces(WORLDLINE_SUITE)
+            specs.extend(selected)
+        return [
+            spec
+            for spec in specs
+            if not validate_single_tokens(self.model, spec.target_token, spec.distractor_token)
+        ]
+
+    def _add_frontier_layer_profiles(self, run: PearlyGatesRun) -> None:
+        competitive_layers = final_residual_layer_idx(self.model)
+        if competitive_layers <= 0 or run.primary is None:
+            return
+        label_to_rows: dict[str, list[PatchResult]] = {
+            "canonical": [
+                row for row in run.primary.resid_denoise if row.layer < competitive_layers
+            ]
+        }
+        for label, rows in run.falsification_rows.items():
+            label_to_rows[label] = [row for row in rows if row.layer < competitive_layers]
+        run.frontier_layer_profiles = [
+            layer_profile_from_results(label, rows, n_layers=competitive_layers)
+            for label, rows in label_to_rows.items()
+        ]
+        canonical_rows = label_to_rows.get("canonical", [])
+        run.frontier_layer_profile_distances = [
+            layer_profile_distance(
+                "canonical",
+                canonical_rows,
+                label,
+                rows,
+                n_layers=competitive_layers,
+            )
+            for label, rows in label_to_rows.items()
+            if label != "canonical"
+        ]
+
+    def run_milestone_blocks(self, run: PearlyGatesRun, mode: str) -> None:
         spec = CANONICAL_FRANCE
         baseline, clean_cache, corrupt_cache, _, _ = run_clean_corrupt(
             self.model,
@@ -378,7 +628,7 @@ class PearlyGatesRunner:
         if run.primary and run.primary.best_head:
             default_layer = run.primary.best_head.layer
         layers = self.config.milestone.frozen_attn_layers or [default_layer]
-        if self.config.milestone.frozen_attn or self.config.milestone.enabled:
+        if self.config.milestone.frozen_attn or self.config.milestone.enabled or mode == "all":
             run.frozen_attention = frozen_attention_patch(
                 self.model,
                 spec.corrupt_prompt,
@@ -388,7 +638,18 @@ class PearlyGatesRunner:
                 distractor_token=spec.distractor_token,
                 layers=layers,
             )
-        if self.config.milestone.saelens or self.config.milestone.enabled:
+        if self.config.milestone.attention_path or self.config.milestone.enabled or mode == "all":
+            run.attention_path_results = attention_path_interventions(
+                self.model,
+                spec.corrupt_prompt,
+                clean_cache,
+                baseline,
+                target_token=spec.target_token,
+                distractor_token=spec.distractor_token,
+                layers=layers,
+                components=self.config.milestone.attention_path_components,
+            )
+        if self.config.milestone.saelens or self.config.milestone.enabled or mode == "all":
             run.saelens_transfer = saelens_topk_transfer(
                 self.model,
                 spec.corrupt_prompt,
@@ -411,6 +672,16 @@ class PearlyGatesRunner:
         if self.config.sweep.export_csv:
             if run.benchmark_outcomes:
                 write_csv(self.output_dir / "benchmarks.csv", [row.to_dict() for row in run.benchmark_outcomes])
+            if run.worldline_outcomes:
+                write_csv(self.output_dir / "worldline_benchmarks.csv", [row.to_dict() for row in run.worldline_outcomes])
+            if run.worldline_surface_rows:
+                write_csv(self.output_dir / "worldline_patch_surfaces.csv", run.worldline_surface_rows)
+            if run.worldline_preference_rows:
+                write_csv(self.output_dir / "worldline_preferences.csv", run.worldline_preference_rows)
+            if run.worldline_model_alignment_rows:
+                write_csv(self.output_dir / "worldline_model_alignment.csv", run.worldline_model_alignment_rows)
+            if run.worldline_audit_rows:
+                write_csv(self.output_dir / "worldline_audit.csv", run.worldline_audit_rows)
             if run.primary is not None:
                 write_csv(self.output_dir / "primary_resid_denoise.csv", [row.to_dict() for row in run.primary.resid_denoise])
                 write_csv(self.output_dir / "primary_resid_noise.csv", [row.to_dict() for row in run.primary.resid_noise])
@@ -422,3 +693,68 @@ class PearlyGatesRunner:
             if run.stress_rows:
                 all_rows = [row.to_dict() for rows in run.stress_rows.values() for row in rows]
                 write_csv(self.output_dir / "template_stress.csv", all_rows)
+            if run.frontier_pairwise_cosines:
+                write_csv(
+                    self.output_dir / "frontier_pairwise_cosines.csv",
+                    [
+                        {"left": left, "right": right, "abs_cosine": cosine}
+                        for left, right, cosine in run.frontier_pairwise_cosines
+                    ],
+                )
+            if run.frontier_subspace:
+                write_csv(self.output_dir / "frontier_subspace.csv", [run.frontier_subspace.to_dict()])
+            if run.frontier_subspace_holdout:
+                write_csv(
+                    self.output_dir / "frontier_subspace_holdout.csv",
+                    [run.frontier_subspace_holdout.to_dict()],
+                )
+            if run.frontier_shared_local:
+                write_csv(
+                    self.output_dir / "frontier_shared_local.csv",
+                    [run.frontier_shared_local.to_dict()],
+                )
+            if run.frontier_layer_profiles:
+                write_csv(
+                    self.output_dir / "frontier_layer_profiles.csv",
+                    [row.to_dict() for row in run.frontier_layer_profiles],
+                )
+            if run.frontier_layer_profile_distances:
+                write_csv(
+                    self.output_dir / "frontier_layer_profile_distances.csv",
+                    [row.to_dict() for row in run.frontier_layer_profile_distances],
+                )
+            if run.frontier_cross_domain_transfer:
+                write_csv(
+                    self.output_dir / "frontier_cross_domain_transfer.csv",
+                    [row.to_dict() for row in run.frontier_cross_domain_transfer],
+                )
+            if run.frontier_layer_band_reroute:
+                write_csv(
+                    self.output_dir / "frontier_layer_band_reroute.csv",
+                    [row.to_dict() for row in run.frontier_layer_band_reroute],
+                )
+            if run.frontier_layer_band_reroute_rows:
+                write_csv(
+                    self.output_dir / "frontier_layer_band_reroute_rows.csv",
+                    [row.to_dict() for row in run.frontier_layer_band_reroute_rows],
+                )
+            if run.frontier_ranking:
+                write_csv(
+                    self.output_dir / "frontier_residual_ranking.csv",
+                    [
+                        {"layer": layer, "nt": nt, "nm": nm}
+                        for layer, nt, nm in run.frontier_ranking
+                    ],
+                )
+            if run.frontier_latent_transfer:
+                write_csv(
+                    self.output_dir / "frontier_latent_transfer.csv",
+                    [run.frontier_latent_transfer.to_dict()],
+                )
+            if run.frontier_attack:
+                write_csv(self.output_dir / "frontier_attack.csv", [run.frontier_attack.to_dict()])
+            if run.attention_path_results:
+                write_csv(
+                    self.output_dir / "attention_path_interventions.csv",
+                    [row.to_dict() for row in run.attention_path_results],
+                )
