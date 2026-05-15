@@ -59,6 +59,16 @@ def fmt(value: object, digits: int = 3) -> str:
     return f"{x:.{digits}f}"
 
 
+def shorten_text(value: object, limit: int = 88) -> str:
+    text = str(value).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rstrip()
+    if " " in cut:
+        cut = cut.rsplit(" ", 1)[0].rstrip(" ,.;:")
+    return f"{cut}..."
+
+
 def write_table(path: Path, caption: str, label_name: str, columns: list[str], rows: list[list[object]]) -> None:
     aligns = "l" + "r" * (len(columns) - 1)
     lines = [
@@ -296,7 +306,7 @@ def fingerprint_attack_table(run_dir: Path, out_dir: Path) -> None:
             fmt(row["mutant_margin"]),
             fmt(row["shifted_patch_nt"]),
             fmt(row["shifted_patch_nm"]),
-            tex_escape(str(row.get("mutated_corrupt_prompt", ""))[:90]),
+            tex_escape(shorten_text(row.get("mutated_corrupt_prompt", ""))),
         ]
     ]
     write_table(
