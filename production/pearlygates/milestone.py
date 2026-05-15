@@ -49,6 +49,13 @@ class SaeLensTransferResult:
     nt: float
     nm: float
     skipped_reason: str = ""
+    release: str = ""
+    sae_id: str = ""
+    latent_dim: int = 0
+    selected_latents: str = ""
+    mean_abs_latent_delta: float = float("nan")
+    top_abs_latent_delta_mean: float = float("nan")
+    max_abs_latent_delta: float = float("nan")
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -250,6 +257,7 @@ def make_saelens_transfer_hook(
     *,
     hook_name: str,
     k_latents: int,
+    info: dict[str, object] | None = None,
 ):
     target_device = torch.device(next(sae.parameters()).device)
 
@@ -270,7 +278,14 @@ def make_saelens_transfer_hook(
             z_corrupt = _encode_sae(sae, corrupt_2d)
             focus = torch.abs(z_clean - z_corrupt)
             kk = max(1, min(int(k_latents), int(focus.numel())))
-            _, ix = torch.topk(focus.reshape(-1), kk)
+            top_values, ix = torch.topk(focus.reshape(-1), kk)
+            if info is not None:
+                focus_flat = focus.reshape(-1)
+                info["latent_dim"] = int(focus_flat.numel())
+                info["selected_latents"] = ",".join(str(int(i.item())) for i in ix.detach().cpu())
+                info["mean_abs_latent_delta"] = float(focus_flat.mean().item())
+                info["top_abs_latent_delta_mean"] = float(top_values.mean().item())
+                info["max_abs_latent_delta"] = float(top_values.max().item())
             z_patch = z_run.clone().reshape(-1)
             z_patch[ix] = z_clean.reshape(-1)[ix]
             z_patch = z_patch.reshape_as(z_run)
@@ -298,19 +313,80 @@ def saelens_topk_transfer(
     topk: int = 32,
 ) -> SaeLensTransferResult:
     device = torch.device(next(model.parameters()).device)
-    sae = _load_saelens_sae(device=device, release=release, sae_id=sae_id, disk=disk, dtype=dtype)
+    try:
+        sae = _load_saelens_sae(device=device, release=release, sae_id=sae_id, disk=disk, dtype=dtype)
+    except Exception as exc:
+        return SaeLensTransferResult(
+            "",
+            topk,
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            f"SAE load failed: {type(exc).__name__}: {exc}",
+            release=release,
+            sae_id=sae_id,
+        )
     if sae is None:
-        return SaeLensTransferResult("", topk, float("nan"), float("nan"), float("nan"), float("nan"), "SAE not configured or sae-lens unavailable")
+        return SaeLensTransferResult(
+            "",
+            topk,
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            "SAE not configured or sae-lens unavailable",
+            release=release,
+            sae_id=sae_id,
+        )
     hook_name = _sae_hook_name(sae)
     if not hook_name:
-        return SaeLensTransferResult("", topk, float("nan"), float("nan"), float("nan"), float("nan"), "SAE metadata has no hook_name")
+        return SaeLensTransferResult(
+            "",
+            topk,
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            "SAE metadata has no hook_name",
+            release=release,
+            sae_id=sae_id,
+        )
     if hook_name not in model.hook_dict:
-        return SaeLensTransferResult(hook_name, topk, float("nan"), float("nan"), float("nan"), float("nan"), "hook not present on model")
+        return SaeLensTransferResult(
+            hook_name,
+            topk,
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            "hook not present on model",
+            release=release,
+            sae_id=sae_id,
+        )
     _, probe = model.run_with_cache(corrupt_prompt, names_filter=[hook_name])
     d_activation = int(probe[hook_name].shape[-1])
     if getattr(getattr(sae, "cfg", None), "d_in", None) is not None and int(sae.cfg.d_in) != d_activation:
-        return SaeLensTransferResult(hook_name, topk, float("nan"), float("nan"), float("nan"), float("nan"), "SAE d_in incompatible with activation dimension")
-    hook_fn = make_saelens_transfer_hook(sae, clean_cache, corrupt_cache, hook_name=hook_name, k_latents=topk)
+        return SaeLensTransferResult(
+            hook_name,
+            topk,
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            "SAE d_in incompatible with activation dimension",
+            release=release,
+            sae_id=sae_id,
+        )
+    info: dict[str, object] = {}
+    hook_fn = make_saelens_transfer_hook(
+        sae,
+        clean_cache,
+        corrupt_cache,
+        hook_name=hook_name,
+        k_latents=topk,
+        info=info,
+    )
     logits = model.run_with_hooks(corrupt_prompt, fwd_hooks=[(hook_name, hook_fn)])
     target_token_id = model.to_single_token(target_token)
     distractor_token_id = model.to_single_token(distractor_token)
@@ -322,4 +398,18 @@ def saelens_topk_transfer(
         baseline,
         direction="denoise",
     )
-    return SaeLensTransferResult(hook_name, topk, tgt, margin, nt, nm)
+    return SaeLensTransferResult(
+        hook_name,
+        topk,
+        tgt,
+        margin,
+        nt,
+        nm,
+        release=release,
+        sae_id=sae_id,
+        latent_dim=int(info.get("latent_dim", 0)),
+        selected_latents=str(info.get("selected_latents", "")),
+        mean_abs_latent_delta=float(info.get("mean_abs_latent_delta", float("nan"))),
+        top_abs_latent_delta_mean=float(info.get("top_abs_latent_delta_mean", float("nan"))),
+        max_abs_latent_delta=float(info.get("max_abs_latent_delta", float("nan"))),
+    )

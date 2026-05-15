@@ -156,7 +156,7 @@ def run(
         _print_worldline_audit(result.worldline_audit_rows)
     if result.primary is not None:
         primary = result.primary
-        console.print("\n[bold]Primary France deep-dive[/bold]")
+        console.print(f"\n[bold]Primary deep-dive[/bold] {primary.benchmark_id or 'unknown'}")
         console.print(f"Target gap: {primary.baseline.target_gap:.4f}; margin gap: {primary.baseline.margin_gap:.4f}")
         console.print(f"Readout upper-bound layer: L{final_residual_layer_idx(model):02d}")
         console.print("Top residual denoise:")
@@ -178,6 +178,16 @@ def run(
     if getattr(result, "frontier_subspace_holdout", None):
         console.print("\n[bold]Frontier subspace (holdout)[/bold]")
         console.print(result.frontier_subspace_holdout)
+    if getattr(result, "frontier_rank_scaling", None):
+        eligible = [row for row in result.frontier_rank_scaling if row.transfer_nt == row.transfer_nt]
+        if eligible:
+            rank90 = next((row.rank for row in eligible if row.transfer_nt >= 0.9), None)
+            console.print("\n[bold]Rank-scaling recovery[/bold]")
+            console.print(
+                f"{len(eligible)} ranks; "
+                f"rank90_nt={rank90 if rank90 is not None else 'not reached'}; "
+                f"effective_rank={eligible[0].spectral_effective_rank:.2f}"
+            )
     if result.frontier_shared_local:
         console.print("\n[bold]Shared/local residual geometry[/bold]")
         console.print(result.frontier_shared_local)
@@ -204,6 +214,18 @@ def run(
             console.print(
                 f"  {row.band_label}: best L{row.best_layer} "
                 f"nt={row.best_nt:.3f} nm={row.best_nm:.3f} H={row.profile_entropy:.3f}"
+            )
+    if result.frontier_layer_band_rescue:
+        console.print("\n[bold]Layer-band ablate-and-rescue[/bold]")
+        surface_ids = list(dict.fromkeys(row.surface_id or "primary" for row in result.frontier_layer_band_rescue))
+        for surface_id in surface_ids:
+            surface_rows = [row for row in result.frontier_layer_band_rescue if (row.surface_id or "primary") == surface_id]
+            largest = max(row.ablated_count for row in surface_rows)
+            rows = [row for row in surface_rows if row.ablated_count == largest]
+            best = max(rows, key=lambda row: row.nt)
+            console.print(
+                f"  {surface_id} {best.band_label}: best rescue {best.rescue_label} "
+                f"({best.rescue_mode}) nt={best.nt:.3f} nm={best.nm:.3f}"
             )
     if result.frozen_attention:
         console.print("\n[bold]Frozen attention[/bold]")

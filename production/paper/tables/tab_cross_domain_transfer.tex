@@ -1,9 +1,9 @@
-\begin{table}[t]
+\begin{table}[H]
 \centering
 \small
 \caption{Held-out semantic-family transfer aggregated by fit and test domain. Empirical controls are same-rank bases fit from other surface groupings.}
 \label{tab:cross-domain-transfer}
-\resizebox{\linewidth}{!}{%
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{lrrrrrrrrrr}
 \toprule
 Fit & Test domain & n & Gap & Transfer nt & Transfer nm & Subspace nt & Random nt & Gap vs random & Emp. nt & Gap vs emp. \\
@@ -21,6 +21,6 @@ geography & literature & 1/1 & 4.383 & -0.195 & 0.004 & -0.217 & -0.012 & -0.206
 geography+literature+sports inference & matter physics & 1/1 & 2.508 & 0.829 & 0.269 & 0.726 & -0.002 & 0.728 & 0.885 & -0.159 \\
 geography+literature+sports inference & physical chemistry & 1/1 & 6.375 & 0.357 & 0.292 & 0.343 & 0.004 & 0.339 & 0.445 & -0.102 \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular}
+\end{adjustbox}
 \end{table}

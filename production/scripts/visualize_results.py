@@ -43,11 +43,13 @@ CSV_NAMES = {
     "frontier_layer_profile_distances": "frontier_layer_profile_distances.csv",
     "frontier_layer_profiles": "frontier_layer_profiles.csv",
     "frontier_pairwise_cosines": "frontier_pairwise_cosines.csv",
+    "frontier_rank_scaling": "frontier_rank_scaling.csv",
     "frontier_residual_ranking": "frontier_residual_ranking.csv",
     "frontier_shared_local": "frontier_shared_local.csv",
     "frontier_worldline_shared_local": "frontier_worldline_shared_local.csv",
     "frontier_subspace": "frontier_subspace.csv",
     "frontier_subspace_holdout": "frontier_subspace_holdout.csv",
+    "saelens_transfer": "saelens_transfer.csv",
     "attention_path_interventions": "attention_path_interventions.csv",
     "primary_head_z_denoise": "primary_head_z_denoise.csv",
     "primary_mlp_denoise": "primary_mlp_denoise.csv",
@@ -461,6 +463,57 @@ def frontier_transfer_efficiency(frames: FrameMap, _: Path) -> plt.Figure | None
     return finish(fig)
 
 
+def rank_scaling_curve_page(frames: FrameMap, _: Path) -> plt.Figure | None:
+    df = numeric(
+        frames["frontier_rank_scaling"],
+        [
+            "requested_rank",
+            "rank",
+            "transfer_nt",
+            "transfer_nm",
+            "random_nt_mean",
+            "random_nm_mean",
+            "cumulative_energy",
+            "spectral_effective_rank",
+            "participation_rank",
+        ],
+    )
+    if df.empty:
+        return None
+    df = df.sort_values(["requested_rank", "rank"])
+    fig = setup_fig("Rank Scaling: Transfer Recovery vs Effective Rank", figsize=(12.0, 8.0))
+    ax1 = fig.add_subplot(211)
+    x = df["rank"].to_numpy()
+    ax1.plot(x, df["transfer_nt"], marker="o", lw=2, label="learned transfer nt")
+    ax1.plot(x, df["transfer_nm"], marker="s", lw=2, label="learned transfer nm")
+    if "random_nt_mean" in df:
+        ax1.plot(x, df["random_nt_mean"], marker="o", ls="--", color="gray", label="random nt")
+    ax1.axhline(0.9, color="black", lw=1, alpha=0.25)
+    ax1.axhline(1.0, color="black", lw=1, alpha=0.35)
+    ax1.set_xscale("log", base=2)
+    ax1.set_xticks(x, [str(int(v)) for v in x])
+    ax1.set_ylabel("subspace / full donor")
+    ax1.grid(alpha=0.25)
+    ax1.legend(loc="lower right")
+
+    ax2 = fig.add_subplot(212)
+    ax2.plot(x, df["cumulative_energy"], marker="o", color="#54a24b", label="SVD cumulative energy")
+    eff = float(df["spectral_effective_rank"].dropna().iloc[0]) if df["spectral_effective_rank"].notna().any() else np.nan
+    pr = float(df["participation_rank"].dropna().iloc[0]) if df["participation_rank"].notna().any() else np.nan
+    if np.isfinite(eff):
+        ax2.axvline(eff, color="#e45756", ls="--", lw=1.5, label=f"entropy rank={eff:.1f}")
+    if np.isfinite(pr):
+        ax2.axvline(pr, color="#f58518", ls=":", lw=1.8, label=f"participation rank={pr:.1f}")
+    ax2.set_xscale("log", base=2)
+    ax2.set_xticks(x, [str(int(v)) for v in x])
+    ax2.set_xlabel("actual rank")
+    ax2.set_ylabel("residual-delta energy")
+    ax2.set_ylim(0.0, 1.05)
+    ax2.grid(alpha=0.25)
+    ax2.legend(loc="lower right")
+    return finish(fig)
+
+
 def pairwise_cosines(frames: FrameMap, _: Path) -> plt.Figure | None:
     df = numeric(frames["frontier_pairwise_cosines"], ["left", "right", "abs_cosine"])
     if df.empty:
@@ -625,6 +678,9 @@ def residual_ranking(frames: FrameMap, _: Path) -> plt.Figure | None:
     df = numeric(frames["frontier_residual_ranking"], ["layer", "nt", "nm"])
     if df.empty:
         return None
+    # The CSV is emitted in competitive-rank order. Plot by layer order so the
+    # connecting segments show a layer profile rather than a ranked traversal.
+    df = df.sort_values("layer")
     fig = setup_fig("Competitive Residual Ranking")
     ax = fig.add_subplot(111)
     ax.plot(df["layer"], df["nt"], marker="o", label="nt")
@@ -639,30 +695,46 @@ def residual_ranking(frames: FrameMap, _: Path) -> plt.Figure | None:
 
 def latent_and_attack(frames: FrameMap, _: Path) -> plt.Figure | None:
     latent = numeric(frames["frontier_latent_transfer"], ["nt", "nm", "latent_dim", "topk"])
+    pretrained = numeric(frames["saelens_transfer"], ["nt", "nm", "latent_dim", "topk"])
     attack = numeric(frames["frontier_attack"], ["baseline_layer", "shifted_layer", "drift", "shifted_patch_nt", "shifted_patch_nm"])
-    if latent.empty and attack.empty:
+    if latent.empty and pretrained.empty and attack.empty:
         return None
-    fig = setup_fig("Latent Transfer and Fingerprint Drift", figsize=(12.0, 7.0))
-    axes = fig.subplots(1, 2)
+    panels = [
+        name
+        for name, frame in [
+            ("latent", latent),
+            ("pretrained", pretrained),
+            ("attack", attack),
+        ]
+        if not frame.empty
+    ]
+    fig = setup_fig("Latent Transfer and Fingerprint Drift", figsize=(max(10.5, 5.6 * len(panels)), 7.0))
+    axes_raw = fig.subplots(1, len(panels), squeeze=False)
+    axes_by_panel = dict(zip(panels, axes_raw.reshape(-1), strict=True))
     if not latent.empty:
         row = latent.iloc[0]
-        axes[0].bar(["latent nt", "latent nm"], [row["nt"], row["nm"]], color=["#4c78a8", "#f58518"])
-        axes[0].set_title(f"toy SAE topk={int(row['topk'])}, dim={int(row['latent_dim'])}")
-        axes[0].axhline(1.0, color="black", lw=1, alpha=0.35)
-        axes[0].grid(axis="y", alpha=0.25)
-    else:
-        axes[0].axis("off")
+        ax = axes_by_panel["latent"]
+        ax.bar(["latent nt", "latent nm"], [row["nt"], row["nm"]], color=["#4c78a8", "#f58518"])
+        ax.set_title(f"toy SAE topk={int(row['topk'])}, dim={int(row['latent_dim'])}")
+        ax.axhline(1.0, color="black", lw=1, alpha=0.35)
+        ax.grid(axis="y", alpha=0.25)
+    if not pretrained.empty:
+        row = pretrained.iloc[0]
+        ax = axes_by_panel["pretrained"]
+        ax.bar(["SAE nt", "SAE nm"], [row["nt"], row["nm"]], color=["#54a24b", "#b279a2"])
+        ax.set_title(f"pretrained SAE topk={int(row['topk'])}, dim={int(row['latent_dim'])}")
+        ax.axhline(1.0, color="black", lw=1, alpha=0.35)
+        ax.grid(axis="y", alpha=0.25)
     if not attack.empty:
         row = attack.iloc[0]
-        axes[1].bar(["baseline layer", "shifted layer", "drift"], [row["baseline_layer"], row["shifted_layer"], row["drift"]], color=["#54a24b", "#e45756", "#72b7b2"])
-        twin = axes[1].twinx()
+        ax = axes_by_panel["attack"]
+        ax.bar(["baseline layer", "shifted layer", "drift"], [row["baseline_layer"], row["shifted_layer"], row["drift"]], color=["#54a24b", "#e45756", "#72b7b2"])
+        twin = ax.twinx()
         twin.plot(["baseline layer", "shifted layer", "drift"], [np.nan, row["shifted_patch_nt"], row["shifted_patch_nm"]], marker="o", color="black", label="shifted nt/nm")
-        axes[1].set_title("fingerprint attack drift")
-        axes[1].set_ylabel("layer / drift")
+        ax.set_title("fingerprint attack drift")
+        ax.set_ylabel("layer / drift")
         twin.set_ylabel("shifted patch effect")
-        axes[1].grid(axis="y", alpha=0.25)
-    else:
-        axes[1].axis("off")
+        ax.grid(axis="y", alpha=0.25)
     return finish(fig)
 
 
@@ -1399,6 +1471,7 @@ def main() -> None:
         "03_frontier_geometry": [
             frontier_subspace_page,
             frontier_transfer_efficiency,
+            rank_scaling_curve_page,
             pairwise_cosines,
             shared_local,
             frontier_profiles,

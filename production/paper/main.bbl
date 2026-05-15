@@ -1,9 +1,15 @@
-\begin{thebibliography}{9}
+\begin{thebibliography}{20}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
   \providecommand{\doi}[1]{doi: #1}\else
   \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Bloom et~al.(2024)Bloom, Tigges, Duong, and Chanin]{bloom2024saelens}
+Joseph Bloom, Curt Tigges, Anthony Duong, and David Chanin.
+\newblock {SAELens}.
+\newblock Software, 2024.
+\newblock URL \url{https://github.com/decoderesearch/SAELens}.
 
 \bibitem[Bricken et~al.(2023)Bricken, Templeton, Batson, Chen, Jermyn, Conerly,
   Turner, Anil, Denison, Askell, Lasenby, Wu, Kravec, Schiefer, Maxwell,
@@ -33,6 +39,36 @@ Nelson Elhage, Neel Nanda, Catherine Olsson, Tom Henighan, Nicholas Joseph, Ben
 \newblock Transformer Circuits Thread, 2021.
 \newblock URL \url{https://transformer-circuits.pub/2021/framework/index.html}.
 
+\bibitem[{Gemma Team}(2025)]{gemmateam2025gemma3}
+{Gemma Team}.
+\newblock {Gemma 3} technical report, 2025.
+\newblock URL \url{https://arxiv.org/abs/2503.19786}.
+
+\bibitem[{Gemma Team} et~al.(2024){Gemma Team}, Riviere, Pathak, Sessa, Hardin,
+  Bhupatiraju, Hussenot, Mesnard, Shahriari, Rame, et~al.]{gemmateam2024gemma2}
+{Gemma Team}, Morgane Riviere, Shreya Pathak, Pier~Giuseppe Sessa, Cassidy
+  Hardin, Surya Bhupatiraju, Leonard Hussenot, Thomas Mesnard, Bobak Shahriari,
+  Alexandre Rame, et~al.
+\newblock {Gemma 2}: Improving open language models at a practical size, 2024.
+\newblock URL \url{https://arxiv.org/abs/2408.00118}.
+
+\bibitem[Grattafiori et~al.(2024)Grattafiori, Dubey, Jauhri, Pandey, Kadian,
+  Al-Dahle, Letman, Mathur, Schelten, Vaughan, et~al.]{grattafiori2024llama3}
+Aaron Grattafiori, Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey, Abhishek
+  Kadian, Ahmad Al-Dahle, Aiesha Letman, Akhil Mathur, Alan Schelten, Alex
+  Vaughan, et~al.
+\newblock The {Llama 3} herd of models, 2024.
+\newblock URL \url{https://arxiv.org/abs/2407.21783}.
+
+\bibitem[Lieberum et~al.(2024)Lieberum, Rajamanoharan, Conmy, Smith, Sonnerat,
+  Varma, Kram{\'a}r, Dragan, Shah, and Nanda]{lieberum2024gemmascope}
+Tom Lieberum, Senthooran Rajamanoharan, Arthur Conmy, Lewis Smith, Nicolas
+  Sonnerat, Vikrant Varma, J{\'a}nos Kram{\'a}r, Anca Dragan, Rohin Shah, and
+  Neel Nanda.
+\newblock {Gemma Scope}: Open sparse autoencoders everywhere all at once on
+  {Gemma 2}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2408.05147}.
+
 \bibitem[Makelov et~al.(2023)Makelov, Lange, and
   Nanda]{makelov2023subspaceillusion}
 Aleksandar Makelov, Georg Lange, and Neel Nanda.
@@ -47,6 +83,18 @@ Kevin Meng, David Bau, Alex Andonian, and Yonatan Belinkov.
 \newblock In \emph{Advances in Neural Information Processing Systems}, 2022.
 \newblock URL \url{https://rome.baulab.info/}.
 
+\bibitem[{Neuronpedia}(2026)]{neuronpedia2026}
+{Neuronpedia}.
+\newblock {Neuronpedia}: Open source interpretability platform.
+\newblock Software platform, 2026.
+\newblock URL \url{https://www.neuronpedia.org/}.
+\newblock Accessed 2026-05-15.
+
+\bibitem[{OpenAI}(2025)]{openai2025gptoss}
+{OpenAI}.
+\newblock {gpt-oss-120b} and {gpt-oss-20b} model card, 2025.
+\newblock URL \url{https://arxiv.org/abs/2508.10925}.
+
 \bibitem[Pearl(2001)]{pearl2001direct}
 Judea Pearl.
 \newblock Direct and indirect effects.
@@ -57,6 +105,31 @@ Judea Pearl.
 Judea Pearl.
 \newblock \emph{Causality: Models, Reasoning, and Inference}.
 \newblock Cambridge University Press, 2 edition, 2009.
+
+\bibitem[Peng et~al.(2026)Peng, Rai, Tseng, Wang, and Wu]{peng2026ablate}
+William Peng, Josheev Rai, Kevin Tseng, Siwei Wang, and Sean Wu.
+\newblock Ablate and rescue: A causal analysis of residual stream
+  hyper-connections, 2026.
+\newblock URL \url{https://arxiv.org/abs/2603.14833}.
+
+\bibitem[Shai et~al.(2026)Shai, Amdahl-Culleton, Christensen, Bigelow, Rosas,
+  Boyd, Alt, Ray, and Riechers]{shai2026factored}
+Adam Shai, Loren Amdahl-Culleton, Casper~L. Christensen, Henry~R. Bigelow,
+  Fernando~E. Rosas, Alexander~B. Boyd, Eric~A. Alt, Kyle~J. Ray, and Paul~M.
+  Riechers.
+\newblock Transformers learn factored representations, 2026.
+\newblock URL \url{https://arxiv.org/abs/2602.02385}.
+
+\bibitem[Shai et~al.(2024)Shai, Marzen, Teixeira, Gietelink~Oldenziel, and
+  Riechers]{shai2024beliefstate}
+Adam~S. Shai, Sarah~E. Marzen, Lucas Teixeira, Alexander Gietelink~Oldenziel,
+  and Paul~M. Riechers.
+\newblock Transformers represent belief state geometry in their residual
+  stream.
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~37, 2024.
+\newblock \doi{10.52202/079017-2387}.
+\newblock URL \url{https://arxiv.org/abs/2405.15943}.
 
 \bibitem[{Transformer Circuits Team}(2025)]{attentionprogress2025}
 {Transformer Circuits Team}.
@@ -71,6 +144,14 @@ Judea Pearl.
   generative language models.
 \newblock Software, 2024.
 \newblock URL \url{https://github.com/TransformerLensOrg/TransformerLens}.
+
+\bibitem[Zhai et~al.(2023)Zhai, Mustafa, Kolesnikov, and Beyer]{zhai2023siglip}
+Xiaohua Zhai, Basil Mustafa, Alexander Kolesnikov, and Lucas Beyer.
+\newblock Sigmoid loss for language image pre-training.
+\newblock In \emph{Proceedings of the IEEE/CVF International Conference on
+  Computer Vision}, pages 11975--11986, 2023.
+\newblock URL
+  \url{https://openaccess.thecvf.com/content/ICCV2023/html/Zhai_Sigmoid_Loss_for_Language_Image_Pre-Training_ICCV_2023_paper.html}.
 
 \bibitem[Zhang and Nanda(2024)]{zhang2024activationpatching}
 Fred Zhang and Neel Nanda.

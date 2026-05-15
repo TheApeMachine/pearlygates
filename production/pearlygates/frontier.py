@@ -55,6 +55,34 @@ class SubspacePatchResult:
 
 
 @dataclass(frozen=True)
+class RankScalingResult:
+    layer: int
+    requested_rank: int
+    rank: int
+    n_fit: int
+    full_nt: float
+    full_nm: float
+    subspace_nt: float
+    subspace_nm: float
+    random_nt_mean: float | None = None
+    random_nt_sd: float | None = None
+    random_nm_mean: float | None = None
+    random_nm_sd: float | None = None
+    cumulative_energy: float = float("nan")
+    spectral_effective_rank: float = float("nan")
+    participation_rank: float = float("nan")
+    transfer_nt: float = field(init=False)
+    transfer_nm: float = field(init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "transfer_nt", transfer_efficiency(self.subspace_nt, self.full_nt))
+        object.__setattr__(self, "transfer_nm", transfer_efficiency(self.subspace_nm, self.full_nm))
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
 class SharedLocalDecompositionResult:
     layer: int
     shared_rank: int
@@ -227,6 +255,28 @@ class LayerBandRerouteResult:
         return asdict(self)
 
 
+@dataclass(frozen=True)
+class LayerBandRescueResult:
+    band_label: str
+    ablated_layers: str
+    ablated_count: int
+    rescue_label: str
+    rescue_layers: str
+    rescue_mode: str
+    rank: int
+    target_logit: float
+    distractor_logit: float
+    logit_margin: float
+    nt: float
+    nm: float
+    surface_id: str = ""
+    surface_domain: str = ""
+    focal_layer: int = -1
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
 def contrast_basis_rows(delta_columns: Sequence[torch.Tensor], *, rank: int, eps: float = 1e-6) -> torch.Tensor:
     if not delta_columns:
         raise ValueError("delta_columns is empty")
@@ -285,6 +335,18 @@ def finite_z_score(value: float | None, mean: float | None, sd: float | None) ->
 def finite_mean(values: Sequence[float | None]) -> float:
     finite = [float(v) for v in values if finite_value(v) is not None]
     return statistics.mean(finite) if finite else float("nan")
+
+
+def singular_rank_metrics(singular_values: torch.Tensor, *, eps: float = 1e-12) -> tuple[list[float], float, float]:
+    energy = singular_values.float() * singular_values.float()
+    total = float(energy.sum().item())
+    if total <= eps:
+        return [], float("nan"), float("nan")
+    weights = energy / total
+    cumulative = torch.cumsum(weights, dim=0)
+    entropy_rank = math.exp(-sum(float(w.item()) * math.log(float(w.item())) for w in weights if float(w.item()) > eps))
+    participation = 1.0 / sum(float(w.item()) ** 2 for w in weights if float(w.item()) > eps)
+    return [float(v.item()) for v in cumulative], float(entropy_rank), float(participation)
 
 
 def normalize_cross_domain_fit_groups(
@@ -587,6 +649,163 @@ def layer_band_reroute(
     return summary_rows, patch_rows
 
 
+def _layer_rescue_hook(
+    clean_cache: Any,
+    *,
+    hook_name: str,
+    mode: str,
+    q_rows_by_layer: dict[int, torch.Tensor],
+    layer: int,
+):
+    if mode == "full":
+        return last_pos_full_patch(clean_cache)
+    if mode == "subspace":
+        return make_subspace_residual_hook(clean_cache, q_rows_by_layer[layer])
+    raise ValueError(f"unknown rescue mode {mode!r}")
+
+
+def layer_band_ablate_and_rescue(
+    model: Any,
+    corrupt_prompt: str,
+    clean_cache: Any,
+    baseline: BaselineMetrics,
+    *,
+    target_token: str,
+    distractor_token: str,
+    bands: Sequence[tuple[str, Sequence[int]]],
+    prompt_pairs_for_contrast: Sequence[tuple[str, str]],
+    rank: int = 8,
+    surface_id: str = "",
+    surface_domain: str = "",
+    focal_layer: int = -1,
+) -> list[LayerBandRescueResult]:
+    """Zero each layer band, then rescue with single-layer or joint clean/subspace patches.
+
+    This is a stricter follow-up to layer-band reroute sweeps: instead of asking
+    where the best remaining patch moves after an ablation, it asks whether a
+    specific candidate layer can substitute for the removed band.
+    """
+
+    rows: list[LayerBandRescueResult] = []
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
+    n_layers = int(model.cfg.n_layers)
+    clean_bands: list[tuple[str, list[int]]] = []
+    candidate_layers: set[int] = set()
+    for label, raw_layers in bands:
+        layers = sorted({int(layer) for layer in raw_layers if 0 <= int(layer) < n_layers})
+        if not layers:
+            continue
+        clean_bands.append((label, layers))
+        candidate_layers.update(layers)
+
+    q_rows_by_layer: dict[int, torch.Tensor] = {}
+    for layer in sorted(candidate_layers):
+        deltas = collect_residual_deltas(model, [layer], prompt_pairs_for_contrast)
+        actual_rank = max(1, min(int(rank), len(deltas), int(model.cfg.d_model)))
+        q_rows_by_layer[layer] = contrast_basis_rows(deltas, rank=actual_rank)
+
+    def score(
+        *,
+        band_label: str,
+        ablated: Sequence[int],
+        rescue_label: str,
+        rescue_layers: Sequence[int],
+        rescue_mode: str,
+    ) -> None:
+        rescue_set = {int(layer) for layer in rescue_layers}
+        hooks = []
+        for layer in ablated:
+            hook_name = f"blocks.{layer}.hook_resid_post"
+            if layer in rescue_set:
+                hooks.append(
+                    (
+                        hook_name,
+                        _layer_rescue_hook(
+                            clean_cache,
+                            hook_name=hook_name,
+                            mode=rescue_mode,
+                            q_rows_by_layer=q_rows_by_layer,
+                            layer=layer,
+                        ),
+                    )
+                )
+            else:
+                hooks.append((hook_name, zero_last_pos()))
+        logits = model.run_with_hooks(corrupt_prompt, fwd_hooks=hooks)
+        tgt, dist, margin, nt, nm = patch_metrics(
+            model,
+            logits,
+            target_token_id,
+            distractor_token_id,
+            baseline,
+            direction="denoise",
+        )
+        if rescue_mode == "subspace" and rescue_set:
+            actual_rank = min(int(q_rows_by_layer[layer].shape[0]) for layer in rescue_set)
+        else:
+            actual_rank = 0
+        rows.append(
+            LayerBandRescueResult(
+                band_label=band_label,
+                ablated_layers=",".join(str(layer) for layer in ablated),
+                ablated_count=len(ablated),
+                rescue_label=rescue_label,
+                rescue_layers=",".join(str(layer) for layer in sorted(rescue_set)),
+                rescue_mode=rescue_mode,
+                rank=actual_rank,
+                target_logit=tgt,
+                distractor_logit=dist,
+                logit_margin=margin,
+                nt=nt,
+                nm=nm,
+                surface_id=surface_id,
+                surface_domain=surface_domain,
+                focal_layer=focal_layer,
+            )
+        )
+
+    for band_label, ablated in clean_bands:
+        score(
+            band_label=band_label,
+            ablated=ablated,
+            rescue_label="none",
+            rescue_layers=[],
+            rescue_mode="none",
+        )
+        for layer in ablated:
+            score(
+                band_label=band_label,
+                ablated=ablated,
+                rescue_label=f"L{layer}",
+                rescue_layers=[layer],
+                rescue_mode="full",
+            )
+            score(
+                band_label=band_label,
+                ablated=ablated,
+                rescue_label=f"L{layer}",
+                rescue_layers=[layer],
+                rescue_mode="subspace",
+            )
+        score(
+            band_label=band_label,
+            ablated=ablated,
+            rescue_label="joint band",
+            rescue_layers=ablated,
+            rescue_mode="full",
+        )
+        score(
+            band_label=band_label,
+            ablated=ablated,
+            rescue_label="joint band",
+            rescue_layers=ablated,
+            rescue_mode="subspace",
+        )
+
+    return rows
+
+
 def make_subspace_residual_hook(clean_cache: Any, q_rows_cpu: torch.Tensor):
     def _hook(act: torch.Tensor, hook) -> torch.Tensor:
         clean = clean_cache[hook.name][:, -1, :].detach().to(device=act.device)
@@ -682,6 +901,104 @@ def subspace_patch(
         random_nm_mean=statistics.mean(r_nm) if r_nm else None,
         random_nm_sd=statistics.stdev(r_nm) if len(r_nm) > 1 else (0.0 if r_nm else None),
     )
+
+
+def rank_scaling_curve(
+    model: Any,
+    corrupt_prompt: str,
+    clean_cache: Any,
+    baseline: BaselineMetrics,
+    *,
+    target_token: str,
+    distractor_token: str,
+    focal_layer: int,
+    prompt_pairs_for_contrast: Sequence[tuple[str, str]],
+    ranks: Sequence[int],
+    holdout_pairs: int = 0,
+    random_trials: int = 3,
+    random_seed: int = 0,
+) -> list[RankScalingResult]:
+    pairs_all = list(prompt_pairs_for_contrast)
+    if holdout_pairs > 0 and len(pairs_all) > holdout_pairs:
+        pairs_fit = pairs_all[: len(pairs_all) - holdout_pairs]
+    else:
+        pairs_fit = pairs_all
+    delta_vecs = collect_residual_deltas(model, [focal_layer], pairs_fit)
+    if not delta_vecs:
+        return []
+    x = torch.stack([v.reshape(-1).float() for v in delta_vecs], dim=1)
+    u, singular_values, _ = torch.linalg.svd(x, full_matrices=False)
+    rank_cap = max(1, min(int(u.shape[0]), int(u.shape[1])))
+    cumulative_energy, spectral_rank, participation = singular_rank_metrics(singular_values)
+    hook_name = f"blocks.{focal_layer}.hook_resid_post"
+    target_token_id = model.to_single_token(target_token)
+    distractor_token_id = model.to_single_token(distractor_token)
+
+    def eval_q(candidate_q_rows: torch.Tensor) -> tuple[float, float]:
+        logits = model.run_with_hooks(
+            corrupt_prompt,
+            fwd_hooks=[(hook_name, make_subspace_residual_hook(clean_cache, candidate_q_rows))],
+        )
+        _, _, _, nt, nm = patch_metrics(
+            model,
+            logits,
+            target_token_id,
+            distractor_token_id,
+            baseline,
+            direction="denoise",
+        )
+        return nt, nm
+
+    logits_full = model.run_with_hooks(corrupt_prompt, fwd_hooks=[(hook_name, last_pos_full_patch(clean_cache))])
+    _, _, _, nt_f, nm_f = patch_metrics(
+        model,
+        logits_full,
+        target_token_id,
+        distractor_token_id,
+        baseline,
+        direction="denoise",
+    )
+
+    rows: list[RankScalingResult] = []
+    seen: set[int] = set()
+    for requested in ranks:
+        rr = max(1, min(int(requested), rank_cap))
+        if rr in seen:
+            continue
+        seen.add(rr)
+        q_rows = u[:, :rr].T.contiguous().detach().cpu()
+        nt_s, nm_s = eval_q(q_rows)
+        r_nt: list[float] = []
+        r_nm: list[float] = []
+        for i in range(max(0, random_trials)):
+            gen = torch.Generator()
+            gen.manual_seed(random_seed + 1009 * rr + i)
+            random_q = random_row_orthonormal_basis(dim=int(q_rows.shape[1]), rank=rr, generator=gen)
+            nt_r, nm_r = eval_q(random_q)
+            r_nt.append(nt_r)
+            r_nm.append(nm_r)
+        nt_mean, nt_sd = finite_mean_sd(r_nt)
+        nm_mean, nm_sd = finite_mean_sd(r_nm)
+        rows.append(
+            RankScalingResult(
+                layer=focal_layer,
+                requested_rank=int(requested),
+                rank=rr,
+                n_fit=len(delta_vecs),
+                full_nt=nt_f,
+                full_nm=nm_f,
+                subspace_nt=nt_s,
+                subspace_nm=nm_s,
+                random_nt_mean=nt_mean,
+                random_nt_sd=nt_sd,
+                random_nm_mean=nm_mean,
+                random_nm_sd=nm_sd,
+                cumulative_energy=cumulative_energy[rr - 1] if rr - 1 < len(cumulative_energy) else float("nan"),
+                spectral_effective_rank=spectral_rank,
+                participation_rank=participation,
+            )
+        )
+    return rows
 
 
 def evaluate_basis_transfer(

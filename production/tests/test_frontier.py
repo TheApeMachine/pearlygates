@@ -11,6 +11,7 @@ from pearlygates.frontier import (
     pairwise_abs_cosines,
     random_row_orthonormal_basis,
     shared_local_decomposition_from_deltas,
+    singular_rank_metrics,
 )
 from pearlygates.metrics import PatchResult
 
@@ -27,6 +28,14 @@ def test_random_basis_shape_and_norms():
     rows = random_row_orthonormal_basis(dim=5, rank=3, generator=gen)
     assert rows.shape == (3, 5)
     assert torch.allclose(rows @ rows.T, torch.eye(3), atol=1e-5)
+
+
+def test_singular_rank_metrics_reports_effective_rank_and_cumulative_energy():
+    cumulative, entropy_rank, participation_rank = singular_rank_metrics(torch.tensor([2.0, 1.0]))
+    assert abs(cumulative[0] - 0.8) < 1e-6
+    assert abs(cumulative[-1] - 1.0) < 1e-6
+    assert 1.0 < entropy_rank < 2.0
+    assert 1.0 < participation_rank < 2.0
 
 
 def test_pairwise_abs_cosines():

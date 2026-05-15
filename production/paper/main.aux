@@ -3,98 +3,145 @@
 \providecommand\HyField@AuxAddToFields[1]{}
 \providecommand\HyField@AuxAddToCoFields[2]{}
 \citation{meng2022rome,zhang2024activationpatching}
-\citation{transformerlens}
+\providecommand \oddpage@label [2]{}
 \@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\citation{transformerlens}
 \citation{pearl2009causality,pearl2001direct,meng2022rome,zhang2024activationpatching}
 \citation{meng2022rome}
 \citation{zhang2024activationpatching}
 \citation{makelov2023subspaceillusion}
 \citation{elhage2021framework}
+\citation{shai2024beliefstate}
+\citation{shai2026factored}
+\citation{peng2026ablate}
 \citation{attentionprogress2025}
 \citation{bricken2023monosemanticity}
-\citation{pearl2009causality}
 \@writefile{toc}{\contentsline {paragraph}{Contributions.}{2}{section*.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {2}Related Work}{2}{section.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3}Experimental System}{2}{section.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Clean/corrupt contrasts}{2}{subsection.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Patch metrics}{2}{subsection.3.2}\protected@file@percent }
+\citation{pearl2009causality}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Experimental System}{3}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Clean/corrupt contrasts}{3}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Patch metrics}{3}{subsection.3.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Causal framing and scope}{3}{subsection.3.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Low-rank residual subspace patching}{3}{subsection.3.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Shared/local decomposition}{3}{subsection.3.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.6}Layer-profile distributions}{3}{subsection.3.6}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Aggregate benchmark behavior by semantic domain. The target gap is the clean target logit minus the corrupt target logit.}}{4}{table.1}\protected@file@percent }
-\newlabel{tab:domain-summary}{{1}{4}{Aggregate benchmark behavior by semantic domain. The target gap is the clean target logit minus the corrupt target logit}{table.1}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Low-rank residual-subspace transfer compared with the full donor residual and random orthonormal controls.}}{4}{table.2}\protected@file@percent }
-\newlabel{tab:subspace-transfer}{{2}{4}{Low-rank residual-subspace transfer compared with the full donor residual and random orthonormal controls}{table.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Low-rank residual subspace patching}{4}{subsection.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Shared/local decomposition}{4}{subsection.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.6}Layer-profile distributions}{4}{subsection.3.6}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {4}Results}{4}{section.4}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Benchmark overview}{4}{subsection.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Low-rank residual subspaces preserve measured restoration}{4}{subsection.4.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Held-out transfer is selective but not yet semantically specific}{4}{subsection.4.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Benchmark recovery fractions for normalized target and margin effects. Missing values correspond to invalid or inverted clean/corrupt denominators.}}{5}{figure.1}\protected@file@percent }
-\newlabel{fig:overview}{{1}{5}{Benchmark recovery fractions for normalized target and margin effects. Missing values correspond to invalid or inverted clean/corrupt denominators}{figure.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Cosine geometry is non-random and clustered}{5}{subsection.4.4}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Low-rank residual-subspace transfer compared with full donor and random controls. In this run, the learned contrast basis preserves nearly all of the measured full-donor restoration while random subspaces remain near zero.}}{6}{figure.2}\protected@file@percent }
-\newlabel{fig:subspace-transfer}{{2}{6}{Low-rank residual-subspace transfer compared with full donor and random controls. In this run, the learned contrast basis preserves nearly all of the measured full-donor restoration while random subspaces remain near zero}{figure.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Shared/local decomposition}{6}{subsection.4.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.6}Mediation appears in bands, not single layers}{6}{subsection.4.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.7}Rerouting and drift}{6}{subsection.4.7}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Subspace-vs-random separation with random-control standard deviations. The learned subspace lies far outside the random-control distribution for both target and margin recovery.}}{7}{figure.3}\protected@file@percent }
-\newlabel{fig:random-control}{{3}{7}{Subspace-vs-random separation with random-control standard deviations. The learned subspace lies far outside the random-control distribution for both target and margin recovery}{figure.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.8}Sparse latent mediation}{7}{subsection.4.8}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.9}Attention routing versus residual content}{7}{subsection.4.9}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Held-out semantic-family transfer aggregated by fit and test domain. Empirical controls are same-rank bases fit from other surface groupings.}}{8}{table.3}\protected@file@percent }
-\newlabel{tab:cross-domain-transfer}{{3}{8}{Held-out semantic-family transfer aggregated by fit and test domain. Empirical controls are same-rank bases fit from other surface groupings}{table.3}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Pairwise absolute cosine structure among residual deltas. The visible clustering is consistent with partially shared residual geometry across prompt surfaces.}}{8}{figure.4}\protected@file@percent }
-\newlabel{fig:cosines}{{4}{8}{Pairwise absolute cosine structure among residual deltas. The visible clustering is consistent with partially shared residual geometry across prompt surfaces}{figure.4}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.10}Exploratory causal-state surfaces}{8}{subsection.4.10}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Shared/local decomposition of residual clean-corrupt deltas at the focal layer.}}{9}{table.4}\protected@file@percent }
-\newlabel{tab:shared-local}{{4}{9}{Shared/local decomposition of residual clean-corrupt deltas at the focal layer}{table.4}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Shared/local residual geometry. A rank-one shared component captures most, but not all, residual-delta energy. The remaining local component is substantial enough to encode surface-specific variation.}}{9}{figure.5}\protected@file@percent }
-\newlabel{fig:shared-local}{{5}{9}{Shared/local residual geometry. A rank-one shared component captures most, but not all, residual-delta energy. The remaining local component is substantial enough to encode surface-specific variation}{figure.5}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {5}Discussion}{9}{section.5}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Layer-profile summaries for representative surfaces. High entropy indicates distributed mediation across many layers.}}{10}{table.5}\protected@file@percent }
-\newlabel{tab:layer-profiles}{{5}{10}{Layer-profile summaries for representative surfaces. High entropy indicates distributed mediation across many layers}{table.5}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Fingerprint-drift attack. A surface perturbation shifts the best residual layer while preserving positive patch recovery.}}{10}{table.6}\protected@file@percent }
-\newlabel{tab:fingerprint-attack}{{6}{10}{Fingerprint-drift attack. A surface perturbation shifts the best residual layer while preserving positive patch recovery}{table.6}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {6}Limitations}{10}{section.6}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Layer-profile summaries. Residual mediation is broad and high-entropy even when a single layer has the highest score.}}{11}{figure.6}\protected@file@percent }
-\newlabel{fig:layer-profiles}{{6}{11}{Layer-profile summaries. Residual mediation is broad and high-entropy even when a single layer has the highest score}{figure.6}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {7}Future Work}{11}{section.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {8}Conclusion}{11}{section.8}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces PCA embedding of layer-profile distributions for falsification and template-stress surfaces. Nearby points indicate surfaces with similar mediation profiles.}}{12}{figure.7}\protected@file@percent }
-\newlabel{fig:profile-pca}{{7}{12}{PCA embedding of layer-profile distributions for falsification and template-stress surfaces. Nearby points indicate surfaces with similar mediation profiles}{figure.7}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {A}Generated Visualization Pack}{12}{appendix.A}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {B}Cross-Model Replication}{12}{appendix.B}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {C}Exploratory Worldline Diagnostics}{12}{appendix.C}\protected@file@percent }
-\newlabel{app:worldline}{{C}{12}{Exploratory Worldline Diagnostics}{appendix.C}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Aggregate benchmark behavior by semantic domain. The target gap is the clean target logit minus the corrupt target logit.}}{5}{table.1}\protected@file@percent }
+\newlabel{tab:domain-summary}{{1}{5}{Aggregate benchmark behavior by semantic domain. The target gap is the clean target logit minus the corrupt target logit}{table.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Benchmark recovery fractions for normalized target and margin effects. Missing values correspond to invalid or inverted clean/corrupt denominators.}}{6}{figure.1}\protected@file@percent }
+\newlabel{fig:overview}{{1}{6}{Benchmark recovery fractions for normalized target and margin effects. Missing values correspond to invalid or inverted clean/corrupt denominators}{figure.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Low-rank residual subspaces preserve measured restoration}{6}{subsection.4.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Low-rank residual-subspace transfer compared with the full donor residual and random orthonormal controls.}}{7}{table.2}\protected@file@percent }
+\newlabel{tab:subspace-transfer}{{2}{7}{Low-rank residual-subspace transfer compared with the full donor residual and random orthonormal controls}{table.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Rank-scaling diagnostic for residual-subspace recovery. Requested ranks above the fitted delta-matrix rank are capped to the available actual rank.}}{7}{table.3}\protected@file@percent }
+\newlabel{tab:rank-scaling}{{3}{7}{Rank-scaling diagnostic for residual-subspace recovery. Requested ranks above the fitted delta-matrix rank are capped to the available actual rank}{table.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Low-rank residual-subspace transfer compared with full donor and random controls. In this run, the learned contrast basis preserves nearly all of the measured full-donor restoration while random subspaces remain near zero.}}{7}{figure.2}\protected@file@percent }
+\newlabel{fig:subspace-transfer}{{2}{7}{Low-rank residual-subspace transfer compared with full donor and random controls. In this run, the learned contrast basis preserves nearly all of the measured full-donor restoration while random subspaces remain near zero}{figure.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Rank scaling of residual-subspace recovery. Recovery is plotted against the fitted rank, with cumulative singular energy and effective-rank markers. Saturation at low rank strengthens the residual-geometry claim beyond a single hand-picked rank.}}{8}{figure.3}\protected@file@percent }
+\newlabel{fig:rank-scaling}{{3}{8}{Rank scaling of residual-subspace recovery. Recovery is plotted against the fitted rank, with cumulative singular energy and effective-rank markers. Saturation at low rank strengthens the residual-geometry claim beyond a single hand-picked rank}{figure.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Learned subspace versus random controls. The learned subspace lies far outside the random-control distribution for both target and margin recovery.}}{8}{figure.4}\protected@file@percent }
+\newlabel{fig:random-control}{{4}{8}{Learned subspace versus random controls. The learned subspace lies far outside the random-control distribution for both target and margin recovery}{figure.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Stress testing the readout hypothesis}{9}{subsection.4.3}\protected@file@percent }
+\newlabel{sec:readout-stress}{{4.3}{9}{Stress testing the readout hypothesis}{subsection.4.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Adversarial basis-scrambling controls. The matched basis is fit after holding out the evaluated surface. The marginal-scramble control deranges clean/corrupt pairings while preserving prompt marginals and rescaling each scrambled delta to the matched-delta norm before fitting the same-rank SVD basis.}}{9}{table.4}\protected@file@percent }
+\newlabel{tab:adversarial-scramble}{{4}{9}{Adversarial basis-scrambling controls. The matched basis is fit after holding out the evaluated surface. The marginal-scramble control deranges clean/corrupt pairings while preserving prompt marginals and rescaling each scrambled delta to the matched-delta norm before fitting the same-rank SVD basis}{table.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Held-out semantic-family transfer aggregated by fit and test domain. Empirical controls are same-rank bases fit from other surface groupings.}}{9}{table.5}\protected@file@percent }
+\newlabel{tab:cross-domain-transfer}{{5}{9}{Held-out semantic-family transfer aggregated by fit and test domain. Empirical controls are same-rank bases fit from other surface groupings}{table.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Cosine geometry is non-random and clustered}{10}{subsection.4.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Pairwise absolute cosine structure among residual deltas. The visible clustering is consistent with partially shared residual geometry across prompt surfaces.}}{10}{figure.5}\protected@file@percent }
+\newlabel{fig:cosines}{{5}{10}{Pairwise absolute cosine structure among residual deltas. The visible clustering is consistent with partially shared residual geometry across prompt surfaces}{figure.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Shared/local decomposition}{10}{subsection.4.5}\protected@file@percent }
+\newlabel{sec:shared-local}{{4.5}{10}{Shared/local decomposition}{subsection.4.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Shared/local decomposition of residual clean-corrupt deltas at the focal layer.}}{10}{table.6}\protected@file@percent }
+\newlabel{tab:shared-local}{{6}{10}{Shared/local decomposition of residual clean-corrupt deltas at the focal layer}{table.6}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Shared/local residual geometry. A rank-one shared component captures most, but not all, residual-delta energy. The remaining local component is substantial enough to encode surface-specific variation.}}{11}{figure.6}\protected@file@percent }
+\newlabel{fig:shared-local}{{6}{11}{Shared/local residual geometry. A rank-one shared component captures most, but not all, residual-delta energy. The remaining local component is substantial enough to encode surface-specific variation}{figure.6}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Shared/local residual geometry for worldline patch surfaces, compared with the main prompt-variant decomposition.}}{11}{table.7}\protected@file@percent }
+\newlabel{tab:worldline-geometry}{{7}{11}{Shared/local residual geometry for worldline patch surfaces, compared with the main prompt-variant decomposition}{table.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.6}Mediation appears in bands, not layer addresses}{11}{subsection.4.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Layer-profile summaries for representative surfaces. High entropy indicates distributed mediation across many layers.}}{12}{table.8}\protected@file@percent }
+\newlabel{tab:layer-profiles}{{8}{12}{Layer-profile summaries for representative surfaces. High entropy indicates distributed mediation across many layers}{table.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Layer-profile summaries. Residual mediation is broad and high-entropy even when a single layer has the highest score.}}{12}{figure.7}\protected@file@percent }
+\newlabel{fig:layer-profiles}{{7}{12}{Layer-profile summaries. Residual mediation is broad and high-entropy even when a single layer has the highest score}{figure.7}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Layer-profile PCA for falsification and template-stress surfaces. Nearby points indicate surfaces with similar mediation profiles.}}{13}{figure.8}\protected@file@percent }
+\newlabel{fig:profile-pca}{{8}{13}{Layer-profile PCA for falsification and template-stress surfaces. Nearby points indicate surfaces with similar mediation profiles}{figure.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.7}Rerouting and drift}{13}{subsection.4.7}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Fingerprint-drift attack. A surface perturbation shifts the best residual layer while preserving positive patch recovery.}}{14}{table.9}\protected@file@percent }
+\newlabel{tab:fingerprint-attack}{{9}{14}{Fingerprint-drift attack. A surface perturbation shifts the best residual layer while preserving positive patch recovery}{table.9}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Layer-band reroute ablations. Contiguous residual bands are zeroed before rerunning residual patch sweeps.}}{14}{table.10}\protected@file@percent }
+\newlabel{tab:layer-band-reroute}{{10}{14}{Layer-band reroute ablations. Contiguous residual bands are zeroed before rerunning residual patch sweeps}{table.10}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Layer-band ablate-and-rescue diagnostic across selected factual surfaces. For each surface, the widest band around that surface's best denoise layer is zeroed; best single-layer full and subspace rescues are compared with joint band rescues. The subspace gap is joint subspace nt minus best single-layer subspace nt.}}{14}{table.11}\protected@file@percent }
+\newlabel{tab:layer-band-rescue}{{11}{14}{Layer-band ablate-and-rescue diagnostic across selected factual surfaces. For each surface, the widest band around that surface's best denoise layer is zeroed; best single-layer full and subspace rescues are compared with joint band rescues. The subspace gap is joint subspace nt minus best single-layer subspace nt}{table.11}{}}
+\citation{bloom2024saelens}
+\citation{gemmateam2024gemma2}
+\citation{lieberum2024gemmascope}
+\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces Competitive residual ranking and rescue interpretation. The highest-recovery site sits inside a late high-recovery band; the ablate-and-rescue matrix shows dense full-residual rescue localizing late while low-rank subspace rescue remains band-distributed.}}{15}{figure.9}\protected@file@percent }
+\newlabel{fig:ranking}{{9}{15}{Competitive residual ranking and rescue interpretation. The highest-recovery site sits inside a late high-recovery band; the ablate-and-rescue matrix shows dense full-residual rescue localizing late while low-rank subspace rescue remains band-distributed}{figure.9}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.8}Sparse latent mediation}{15}{subsection.4.8}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {12}{\ignorespaces Pretrained SAELens transfer on completed model runs. A small set of clean-minus-corrupt SAE latent deltas is patched into the corrupt run and scored with the same normalized restoration metrics.}}{15}{table.12}\protected@file@percent }
+\newlabel{tab:pretrained-sae}{{12}{15}{Pretrained SAELens transfer on completed model runs. A small set of clean-minus-corrupt SAE latent deltas is patched into the corrupt run and scored with the same normalized restoration metrics}{table.12}{}}
+\citation{neuronpedia2026}
+\@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces Toy sparse-latent transfer and fingerprint drift. Sparse latent transfer is partial but non-zero; prompt mutation shifts the dominant residual layer.}}{16}{figure.10}\protected@file@percent }
+\newlabel{fig:latent-drift}{{10}{16}{Toy sparse-latent transfer and fingerprint drift. Sparse latent transfer is partial but non-zero; prompt mutation shifts the dominant residual layer}{figure.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.9}Attention routing versus residual content}{16}{subsection.4.9}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {13}{\ignorespaces Attention-path interventions. Clean attention components are patched into the corrupt run at the selected layer(s).}}{17}{table.13}\protected@file@percent }
+\newlabel{tab:attention-path}{{13}{17}{Attention-path interventions. Clean attention components are patched into the corrupt run at the selected layer(s)}{table.13}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.10}Worldline probes stress-test causal-state geometry}{17}{subsection.4.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Discussion}{17}{section.5}\protected@file@percent }
+\citation{peng2026ablate}
+\citation{shai2024beliefstate}
+\citation{shai2026factored}
+\@writefile{toc}{\contentsline {paragraph}{What would falsify this interpretation?}{18}{section*.2}\protected@file@percent }
+\citation{grattafiori2024llama3}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Limitations}{19}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}Future Work}{19}{section.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Compositional intervention tests.}{19}{section*.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Adversarial basis scrambling.}{19}{section*.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Temporal and worldline generalization.}{20}{section*.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Layer-band ablate-and-rescue matrices.}{20}{section*.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Sparse and cross-model coordinates.}{20}{section*.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Conclusion}{20}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A}Generated Visualization Pack}{20}{appendix.A}\protected@file@percent }
+\citation{grattafiori2024llama3}
+\citation{openai2025gptoss}
+\citation{gemmateam2024gemma2}
+\citation{gemmateam2025gemma3}
+\citation{zhai2023siglip}
+\@writefile{toc}{\contentsline {section}{\numberline {B}Cross-Model Replication}{21}{appendix.B}\protected@file@percent }
+\newlabel{app:cross-model}{{B}{21}{Cross-Model Replication}{appendix.B}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {14}{\ignorespaces Cross-model replication summary. The fixed-anchor columns report whether the canonical Llama-designed surface ports to each model; metric columns use the run's selected primary surface and are withheld when that calibrated primary remains unhealthy.}}{21}{table.14}\protected@file@percent }
+\newlabel{tab:model-replication}{{14}{21}{Cross-model replication summary. The fixed-anchor columns report whether the canonical Llama-designed surface ports to each model; metric columns use the run's selected primary surface and are withheld when that calibrated primary remains unhealthy}{table.14}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {15}{\ignorespaces Cross-model basis-coordinate alignment. Each model's residual SVD basis is fit in its own native residual space, matched benchmark surfaces are projected into those coordinates, and regularized CCA is compared with a row-permutation null (200 permutations). Here $z$ is the observed mean top-3 CCA minus the permutation mean, divided by the permutation standard deviation; $p$ is the empirical one-sided permutation p-value. This is not a raw residual-basis cosine.}}{21}{table.15}\protected@file@percent }
+\newlabel{tab:basis-alignment}{{15}{21}{Cross-model basis-coordinate alignment. Each model's residual SVD basis is fit in its own native residual space, matched benchmark surfaces are projected into those coordinates, and regularized CCA is compared with a row-permutation null (200 permutations). Here $z$ is the observed mean top-3 CCA minus the permutation mean, divided by the permutation standard deviation; $p$ is the empirical one-sided permutation p-value. This is not a raw residual-basis cosine}{table.15}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C}Exploratory Worldline Diagnostics}{22}{appendix.C}\protected@file@percent }
+\newlabel{app:worldline}{{C}{22}{Exploratory Worldline Diagnostics}{appendix.C}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {16}{\ignorespaces Worldline symbolic preference margins compared with model target-minus-distractor margins.}}{22}{table.16}\protected@file@percent }
+\newlabel{tab:worldline-alignment}{{16}{22}{Worldline symbolic preference margins compared with model target-minus-distractor margins}{table.16}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {11}{\ignorespaces Worldline diagnostics. Left: symbolic worldline preference margins versus model target-minus-distractor margins. Right: corrupt-candidate phase space used to choose patchable candidates while keeping symbolic coherence separate from patchability.}}{22}{figure.11}\protected@file@percent }
+\newlabel{fig:worldline-diagnostics}{{11}{22}{Worldline diagnostics. Left: symbolic worldline preference margins versus model target-minus-distractor margins. Right: corrupt-candidate phase space used to choose patchable candidates while keeping symbolic coherence separate from patchability}{figure.11}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {D}Artifact Reproduction}{22}{appendix.D}\protected@file@percent }
 \bibstyle{plainnat}
 \bibdata{references}
-\bibcite{bricken2023monosemanticity}{{1}{2023}{{Bricken et~al.}}{{Bricken, Templeton, Batson, Chen, Jermyn, Conerly, Turner, Anil, Denison, Askell, Lasenby, Wu, Kravec, Schiefer, Maxwell, Joseph, Hatfield-Dodds, Tamkin, Nguyen, McLean, Burke, Hume, Carter, Henighan, and Olah}}}
-\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Layer-band reroute ablations. Contiguous residual bands are zeroed before rerunning residual patch sweeps.}}{13}{table.7}\protected@file@percent }
-\newlabel{tab:layer-band-reroute}{{7}{13}{Layer-band reroute ablations. Contiguous residual bands are zeroed before rerunning residual patch sweeps}{table.7}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Attention-path interventions. Clean attention components are patched into the corrupt run at the selected layer(s).}}{13}{table.8}\protected@file@percent }
-\newlabel{tab:attention-path}{{8}{13}{Attention-path interventions. Clean attention components are patched into the corrupt run at the selected layer(s)}{table.8}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {D}Artifact Reproduction}{13}{appendix.D}\protected@file@percent }
-\bibcite{elhage2021framework}{{2}{2021}{{Elhage et~al.}}{{Elhage, Nanda, Olsson, Henighan, Joseph, Mann, Askell, Bai, Chen, Conerly, DasSarma, Drain, Ganguli, Hatfield-Dodds, Hernandez, Johnston, Jones, Kernion, Lovitt, Ndousse, Amodei, Brown, Clark, Kaplan, McCandlish, and Olah}}}
-\bibcite{makelov2023subspaceillusion}{{3}{2023}{{Makelov et~al.}}{{Makelov, Lange, and Nanda}}}
-\bibcite{meng2022rome}{{4}{2022}{{Meng et~al.}}{{Meng, Bau, Andonian, and Belinkov}}}
-\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Competitive residual ranking. The highest-recovery site sits inside a band of high-recovery residual layers, consistent with reroutable distributed mediation.}}{14}{figure.8}\protected@file@percent }
-\newlabel{fig:ranking}{{8}{14}{Competitive residual ranking. The highest-recovery site sits inside a band of high-recovery residual layers, consistent with reroutable distributed mediation}{figure.8}{}}
-\bibcite{pearl2001direct}{{5}{2001}{{Pearl}}{{}}}
-\bibcite{pearl2009causality}{{6}{2009}{{Pearl}}{{}}}
-\bibcite{attentionprogress2025}{{7}{2025}{{Transformer Circuits Team}}{{}}}
-\bibcite{transformerlens}{{8}{2024}{{TransformerLensOrg}}{{}}}
-\bibcite{zhang2024activationpatching}{{9}{2024}{{Zhang and Nanda}}{{}}}
-\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces Toy sparse-latent transfer and fingerprint drift. Sparse latent transfer is partial but non-zero; prompt mutation shifts the dominant residual layer.}}{15}{figure.9}\protected@file@percent }
-\newlabel{fig:latent-drift}{{9}{15}{Toy sparse-latent transfer and fingerprint drift. Sparse latent transfer is partial but non-zero; prompt mutation shifts the dominant residual layer}{figure.9}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Shared/local residual geometry for worldline patch surfaces, compared with the main prompt-variant decomposition.}}{15}{table.9}\protected@file@percent }
-\newlabel{tab:worldline-geometry}{{9}{15}{Shared/local residual geometry for worldline patch surfaces, compared with the main prompt-variant decomposition}{table.9}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Cross-model replication summary. Each row is generated from an independent run directory under \texttt  {runs/models}.}}{16}{table.10}\protected@file@percent }
-\newlabel{tab:model-replication}{{10}{16}{Cross-model replication summary. Each row is generated from an independent run directory under \texttt {runs/models}}{table.10}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Worldline symbolic preference margins compared with model target-minus-distractor margins.}}{16}{table.11}\protected@file@percent }
-\newlabel{tab:worldline-alignment}{{11}{16}{Worldline symbolic preference margins compared with model target-minus-distractor margins}{table.11}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces Symbolic worldline preference margins versus model target-minus-distractor margins. Quadrant disagreements identify high-value surfaces for later mechanistic patching.}}{16}{figure.10}\protected@file@percent }
-\newlabel{fig:worldline-alignment}{{10}{16}{Symbolic worldline preference margins versus model target-minus-distractor margins. Quadrant disagreements identify high-value surfaces for later mechanistic patching}{figure.10}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {11}{\ignorespaces Worldline corrupt-candidate phase space. Selected candidates are chosen for usable clean-to-corrupt target gaps, keeping symbolic coherence separate from patchability.}}{17}{figure.11}\protected@file@percent }
-\newlabel{fig:worldline-candidates}{{11}{17}{Worldline corrupt-candidate phase space. Selected candidates are chosen for usable clean-to-corrupt target gaps, keeping symbolic coherence separate from patchability}{figure.11}{}}
-\gdef \@abspage@last{17}
+\bibcite{bloom2024saelens}{{1}{2024}{{Bloom et~al.}}{{Bloom, Tigges, Duong, and Chanin}}}
+\bibcite{bricken2023monosemanticity}{{2}{2023}{{Bricken et~al.}}{{Bricken, Templeton, Batson, Chen, Jermyn, Conerly, Turner, Anil, Denison, Askell, Lasenby, Wu, Kravec, Schiefer, Maxwell, Joseph, Hatfield-Dodds, Tamkin, Nguyen, McLean, Burke, Hume, Carter, Henighan, and Olah}}}
+\bibcite{elhage2021framework}{{3}{2021}{{Elhage et~al.}}{{Elhage, Nanda, Olsson, Henighan, Joseph, Mann, Askell, Bai, Chen, Conerly, DasSarma, Drain, Ganguli, Hatfield-Dodds, Hernandez, Johnston, Jones, Kernion, Lovitt, Ndousse, Amodei, Brown, Clark, Kaplan, McCandlish, and Olah}}}
+\bibcite{gemmateam2025gemma3}{{4}{2025}{{Gemma Team}}{{}}}
+\bibcite{gemmateam2024gemma2}{{5}{2024}{{{Gemma Team} et~al.}}{{{Gemma Team}, Riviere, Pathak, Sessa, Hardin, Bhupatiraju, Hussenot, Mesnard, Shahriari, Rame, et~al.}}}
+\bibcite{grattafiori2024llama3}{{6}{2024}{{Grattafiori et~al.}}{{Grattafiori, Dubey, Jauhri, Pandey, Kadian, Al-Dahle, Letman, Mathur, Schelten, Vaughan, et~al.}}}
+\bibcite{lieberum2024gemmascope}{{7}{2024}{{Lieberum et~al.}}{{Lieberum, Rajamanoharan, Conmy, Smith, Sonnerat, Varma, Kram{\'a}r, Dragan, Shah, and Nanda}}}
+\bibcite{makelov2023subspaceillusion}{{8}{2023}{{Makelov et~al.}}{{Makelov, Lange, and Nanda}}}
+\bibcite{meng2022rome}{{9}{2022}{{Meng et~al.}}{{Meng, Bau, Andonian, and Belinkov}}}
+\bibcite{neuronpedia2026}{{10}{2026}{{Neuronpedia}}{{}}}
+\bibcite{openai2025gptoss}{{11}{2025}{{OpenAI}}{{}}}
+\bibcite{pearl2001direct}{{12}{2001}{{Pearl}}{{}}}
+\bibcite{pearl2009causality}{{13}{2009}{{Pearl}}{{}}}
+\bibcite{peng2026ablate}{{14}{2026}{{Peng et~al.}}{{Peng, Rai, Tseng, Wang, and Wu}}}
+\bibcite{shai2026factored}{{15}{2026}{{Shai et~al.}}{{Shai, Amdahl-Culleton, Christensen, Bigelow, Rosas, Boyd, Alt, Ray, and Riechers}}}
+\bibcite{shai2024beliefstate}{{16}{2024}{{Shai et~al.}}{{Shai, Marzen, Teixeira, Gietelink~Oldenziel, and Riechers}}}
+\bibcite{attentionprogress2025}{{17}{2025}{{Transformer Circuits Team}}{{}}}
+\bibcite{transformerlens}{{18}{2024}{{TransformerLensOrg}}{{}}}
+\bibcite{zhai2023siglip}{{19}{2023}{{Zhai et~al.}}{{Zhai, Mustafa, Kolesnikov, and Beyer}}}
+\bibcite{zhang2024activationpatching}{{20}{2024}{{Zhang and Nanda}}{{}}}
+\gdef \@abspage@last{24}

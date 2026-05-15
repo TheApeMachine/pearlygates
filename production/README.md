@@ -26,6 +26,10 @@ For optional pretrained SAE transfer:
 pip install -e '.[sae,dev]'
 ```
 
+The paper Makefile invokes `uv run --extra sae` for model runs, so the locked
+SAELens dependency is installed automatically when the pretrained-SAE block is
+enabled by a config.
+
 Llama-family checkpoints may require Hugging Face access/authentication. Set your Hugging Face token in the usual environment before running gated models.
 
 ## Use
@@ -69,13 +73,18 @@ make model-validate MODEL_CONFIG=examples/models/gpt_oss_20b.yaml
 make model-smoke MODEL_CONFIG=examples/models/gpt_oss_20b.yaml
 make paper-models
 make paper-models-experimental
+make paper-models-bridge
 ```
 
-`make paper` and `paper-models` currently run the Llama 3.2 1B baseline config and the custom
-GPT-OSS-20B safetensors loader. TransformerBridge Gemma configs are kept behind
-`make paper-models-experimental` because multimodal Gemma/SigLIP bridge adapters can fail before
-PearlyGates hooks are available in some TransformerLens installs. The Gemma checkpoints are gated
-on Hugging Face and require accepted licenses plus `HF_TOKEN`/`huggingface-cli login`.
+`make paper` and `paper-models` currently run the Llama 3.2 1B baseline config, the custom
+GPT-OSS-20B safetensors loader, and the text-only Gemma 2 2B-it config. The Gemma
+2 2B-it config also runs a pretrained Gemma Scope residual SAE at the calibrated
+primary layer and exports `saelens_transfer.csv` for the paper table. `make
+paper-models-experimental` keeps an extra text-only Gemma 3 1B-it probe available without adding a
+second 1B-class model to the default paper tier. TransformerBridge Gemma configs remain behind
+`make paper-models-bridge` because multimodal Gemma/SigLIP bridge adapters can fail before
+PearlyGates hooks are available in some TransformerLens installs. Gemma checkpoints are gated on
+Hugging Face and require accepted licenses plus `HF_TOKEN`/`huggingface-cli login`.
 
 Run the focused cross-domain falsification pass:
 

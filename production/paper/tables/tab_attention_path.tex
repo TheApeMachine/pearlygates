@@ -1,9 +1,9 @@
-\begin{table}[t]
+\begin{table}[H]
 \centering
 \small
 \caption{Attention-path interventions. Clean attention components are patched into the corrupt run at the selected layer(s).}
 \label{tab:attention-path}
-\resizebox{\linewidth}{!}{%
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{lrrrrr}
 \toprule
 Component & Layers & Target logit & Margin & nt & nm \\
@@ -17,6 +17,6 @@ qkv & [6] & 17.453 & -2.500 & 0.469 & 0.201 \\
 pattern\_value & [6] & 18.828 & -0.125 & 0.923 & 0.412 \\
 z & [6] & 18.031 & -1.594 & 0.660 & 0.282 \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular}
+\end{adjustbox}
 \end{table}

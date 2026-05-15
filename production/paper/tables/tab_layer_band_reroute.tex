@@ -1,9 +1,9 @@
-\begin{table}[t]
+\begin{table}[H]
 \centering
 \small
 \caption{Layer-band reroute ablations. Contiguous residual bands are zeroed before rerunning residual patch sweeps.}
 \label{tab:layer-band-reroute}
-\resizebox{\linewidth}{!}{%
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{lrrrrrrr}
 \toprule
 Ablation & Layers & Best L & Best nt & Best nm & Entropy & Eff. layers & Top-3 mass \\
@@ -13,6 +13,6 @@ L11-L12 & 11,12 & 13 & 1.144 & 0.836 & 1.000 & 2.000 & 1.000 \\
 L10-L12 & 10,11,12 & 13 & 1.144 & 0.836 & 1.000 & 2.000 & 1.000 \\
 L10-L14 & 10,11,12,13,14 & 0 & -7.604 & 0.460 & 0.000 & 0.000 & 0.000 \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular}
+\end{adjustbox}
 \end{table}

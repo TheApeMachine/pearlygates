@@ -1,0 +1,17 @@
+\begin{table}[H]
+\centering
+\small
+\caption{Cross-model basis-coordinate alignment. Each model's residual SVD basis is fit in its own native residual space, matched benchmark surfaces are projected into those coordinates, and regularized CCA is compared with a row-permutation null (200 permutations). Here $z$ is the observed mean top-3 CCA minus the permutation mean, divided by the permutation standard deviation; $p$ is the empirical one-sided permutation p-value. This is not a raw residual-basis cosine.}
+\label{tab:basis-alignment}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{llrrrrrrr}
+\toprule
+Left model & Right model & Surfaces & Rank & CCA1 & Mean top-3 & Perm. top-3 & z & p \\
+\midrule
+google/gemma-2-2b-it & openai/gpt-oss-20b & 21 & 8 & 0.998 & 0.963 & 0.873 & 2.056 & 0.005 \\
+google/gemma-2-2b-it & meta-llama/Llama-3.2-1B-Instruct & 21 & 8 & 0.998 & 0.990 & 0.875 & 2.536 & 0.005 \\
+openai/gpt-oss-20b & meta-llama/Llama-3.2-1B-Instruct & 21 & 8 & 0.999 & 0.965 & 0.873 & 1.962 & 0.005 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}

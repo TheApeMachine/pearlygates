@@ -13,20 +13,24 @@ from .frontier import (
     CrossDomainTransferResult,
     FingerprintAttackResult,
     LatentTransferResult,
+    LayerBandRescueResult,
     LayerBandRerouteResult,
     LayerProfileDistance,
     LayerProfileResult,
+    RankScalingResult,
     SharedLocalDecompositionResult,
     SubspacePatchResult,
     cross_domain_subspace_transfer,
     cross_domain_transfer_summary,
     default_layer_bands,
     fingerprint_attack,
+    layer_band_ablate_and_rescue,
     layer_band_reroute,
     layer_profile_distance,
     layer_profile_from_results,
     pairwise_abs_cosines,
     per_pair_unit_deltas_lastpos,
+    rank_scaling_curve,
     ranked_competitive_residual,
     shared_local_decomposition,
     subspace_patch,
@@ -86,11 +90,15 @@ class PrimaryRun:
     best_mlp: PatchResult | None = None
     best_head: PatchResult | None = None
     joint_top2_resid: PatchResult | None = None
+    benchmark_id: str = ""
+    domain: str = ""
 
 
 @dataclass
 class PearlyGatesRun:
     config: dict[str, Any]
+    primary_spec_id: str = ""
+    primary_calibrated: bool = False
     skipped_specs: list[dict[str, Any]] = field(default_factory=list)
     benchmark_outcomes: list[BenchmarkOutcome] = field(default_factory=list)
     worldline_outcomes: list[BenchmarkOutcome] = field(default_factory=list)
@@ -105,6 +113,7 @@ class PearlyGatesRun:
     stress_rows: dict[str, list[PatchResult]] = field(default_factory=dict)
     frontier_subspace: SubspacePatchResult | None = None
     frontier_subspace_holdout: SubspacePatchResult | None = None
+    frontier_rank_scaling: list[RankScalingResult] = field(default_factory=list)
     frontier_shared_local: SharedLocalDecompositionResult | None = None
     frontier_worldline_shared_local: SharedLocalDecompositionResult | None = None
     frontier_layer_profiles: list[LayerProfileResult] = field(default_factory=list)
@@ -113,6 +122,7 @@ class PearlyGatesRun:
     frontier_cross_domain_summary: list[CrossDomainAggregateResult] = field(default_factory=list)
     frontier_layer_band_reroute: list[LayerBandRerouteResult] = field(default_factory=list)
     frontier_layer_band_reroute_rows: list[PatchResult] = field(default_factory=list)
+    frontier_layer_band_rescue: list[LayerBandRescueResult] = field(default_factory=list)
     frontier_pairwise_cosines: list[tuple[int, int, float]] = field(default_factory=list)
     frontier_latent_transfer: LatentTransferResult | None = None
     frontier_ranking: list[tuple[int, float, float]] = field(default_factory=list)
@@ -139,6 +149,9 @@ class PearlyGatesRunner:
         run = PearlyGatesRun(config=self.config.to_dict())
         if self.config.sweep.run_benchmark_suite:
             run.benchmark_outcomes, run.skipped_specs = self.run_benchmark_suite(BENCHMARK_SUITE)
+        primary_spec = self.select_primary_spec(run)
+        run.primary_spec_id = primary_spec.id
+        run.primary_calibrated = self.config.sweep.calibrate_primary and primary_spec.id != self.config.sweep.primary_spec_id
         if self.config.sweep.run_worldline_suite:
             selected, surface_rows, surface_skipped = self.select_worldline_patch_surfaces(WORLDLINE_SUITE)
             run.worldline_surface_rows = surface_rows
@@ -152,7 +165,7 @@ class PearlyGatesRunner:
         if self.config.sweep.run_worldline_audit:
             run.worldline_audit_rows = audit_worldline_cases()
         if self.config.sweep.run_primary:
-            run.primary = self.run_primary(CANONICAL_FRANCE)
+            run.primary = self.run_primary(primary_spec)
         if self.config.sweep.run_falsifications and run.primary is not None:
             rows, robustness = self.run_falsifications(PROMPT_VARIANTS)
             run.falsification_rows = rows
@@ -160,11 +173,43 @@ class PearlyGatesRunner:
         if self.config.sweep.run_stress:
             run.stress_rows = self.run_stress(AUTO_STRESS_PAIRS)
         if mode in {"frontier", "all"} or self.config.frontier.enabled:
-            self.run_frontier_blocks(run)
-        if mode in {"milestone", "all"} or self.config.milestone.enabled:
-            self.run_milestone_blocks(run, mode)
+            self.run_frontier_blocks(run, primary_spec)
+        if (
+            mode in {"milestone", "all"}
+            or self.config.milestone.enabled
+            or self.config.milestone.frozen_attn
+            or self.config.milestone.attention_path
+            or self.config.milestone.saelens
+        ):
+            self.run_milestone_blocks(run, mode, primary_spec)
         self.export(run)
         return run
+
+    def select_primary_spec(self, run: PearlyGatesRun) -> BenchmarkSpec:
+        configured = self._spec_by_id(self.config.sweep.primary_spec_id)
+        if not self.config.sweep.calibrate_primary:
+            return configured
+        candidates = [
+            row
+            for row in run.benchmark_outcomes
+            if not row.inverted_gap and not row.thin_gap_warn and row.clean_tgt > row.corrupt_tgt
+        ]
+        if not candidates:
+            return configured
+        best = max(
+            candidates,
+            key=lambda row: (
+                row.clean_tgt - row.corrupt_tgt,
+                row.margin_clean - row.margin_corrupt,
+            ),
+        )
+        return self._spec_by_id(best.benchmark_id)
+
+    def _spec_by_id(self, spec_id: str) -> BenchmarkSpec:
+        for spec in BENCHMARK_SUITE:
+            if spec.id == spec_id:
+                return spec
+        raise KeyError(f"no benchmark spec with id={spec_id!r}")
 
     def run_benchmark_suite(self, specs: Sequence[BenchmarkSpec]) -> tuple[list[BenchmarkOutcome], list[dict[str, Any]]]:
         outcomes: list[BenchmarkOutcome] = []
@@ -341,6 +386,8 @@ class PearlyGatesRunner:
             best_mlp=best_mlp,
             best_head=best_head,
             joint_top2_resid=joint,
+            benchmark_id=spec.id,
+            domain=spec.domain,
         )
 
     def _joint_top2_residual(self, spec: BenchmarkSpec, clean_cache: Any, baseline: BaselineMetrics, den_rows: Sequence[PatchResult]) -> PatchResult | None:
@@ -435,8 +482,7 @@ class PearlyGatesRunner:
             )
         return out
 
-    def _default_primary_state(self) -> tuple[BaselineMetrics, Any, Any, BenchmarkSpec, PatchResult, PatchResult]:
-        spec = CANONICAL_FRANCE
+    def _default_primary_state(self, spec: BenchmarkSpec) -> tuple[BaselineMetrics, Any, Any, BenchmarkSpec, PatchResult, PatchResult]:
         baseline, clean_cache, corrupt_cache, _, _ = run_clean_corrupt(
             self.model,
             spec.clean_prompt,
@@ -464,9 +510,9 @@ class PearlyGatesRunner:
         best_noise = best_residual_competitive(self.model, noise) or best_result(noise)
         return baseline, clean_cache, corrupt_cache, spec, best_den, best_noise
 
-    def run_frontier_blocks(self, run: PearlyGatesRun) -> None:
+    def run_frontier_blocks(self, run: PearlyGatesRun, primary_spec: BenchmarkSpec) -> None:
         if run.primary is not None:
-            spec = CANONICAL_FRANCE
+            spec = primary_spec
             baseline, clean_cache, corrupt_cache, _, _ = run_clean_corrupt(
                 self.model,
                 spec.clean_prompt,
@@ -476,8 +522,10 @@ class PearlyGatesRunner:
             )
             best_den = run.primary.best_resid_denoise or best_result(run.primary.resid_denoise)
         else:
-            baseline, clean_cache, corrupt_cache, spec, best_den, _ = self._default_primary_state()
-        pairs = [(v.clean, v.corrupt) for v in PROMPT_VARIANTS[:8]]
+            baseline, clean_cache, corrupt_cache, spec, best_den, _ = self._default_primary_state(primary_spec)
+        rank_pairs = self._rank_scaling_pairs()
+        prompt_variant_pairs = [(v.clean, v.corrupt) for v in PROMPT_VARIANTS[:8]]
+        pairs = prompt_variant_pairs if spec.id == CANONICAL_FRANCE.id else rank_pairs
         run.frontier_subspace = subspace_patch(
             self.model,
             spec.corrupt_prompt,
@@ -507,6 +555,21 @@ class PearlyGatesRunner:
                 distractor_token=spec.distractor_token,
                 focal_layer=best_den.layer,
                 prompt_pairs_for_contrast=pairs,
+                holdout_pairs=self.config.frontier.subspace_holdout_pairs,
+                random_trials=self.config.frontier.random_subspace_trials,
+                random_seed=self.config.frontier.random_subspace_seed,
+            )
+        if self.config.frontier.rank_scaling:
+            run.frontier_rank_scaling = rank_scaling_curve(
+                self.model,
+                spec.corrupt_prompt,
+                clean_cache,
+                baseline,
+                target_token=spec.target_token,
+                distractor_token=spec.distractor_token,
+                focal_layer=best_den.layer,
+                prompt_pairs_for_contrast=rank_pairs,
+                ranks=self.config.frontier.rank_scaling_ranks,
                 holdout_pairs=self.config.frontier.subspace_holdout_pairs,
                 random_trials=self.config.frontier.random_subspace_trials,
                 random_seed=self.config.frontier.random_subspace_seed,
@@ -557,6 +620,46 @@ class PearlyGatesRunner:
             )
             run.frontier_layer_band_reroute = summary_rows
             run.frontier_layer_band_reroute_rows = patch_rows
+        if self.config.frontier.layer_band_rescue:
+            rescue_rows: list[LayerBandRescueResult] = []
+            rescue_rows.extend(
+                self._run_layer_band_rescue_for_spec(
+                    spec,
+                    baseline=baseline,
+                    clean_cache=clean_cache,
+                    focal_layer=best_den.layer,
+                    prompt_pairs_for_contrast=pairs,
+                )
+            )
+            for rescue_spec in self._layer_band_rescue_specs(primary_spec_id=spec.id):
+                rescue_baseline, rescue_clean_cache, _, _, _ = run_clean_corrupt(
+                    self.model,
+                    rescue_spec.clean_prompt,
+                    rescue_spec.corrupt_prompt,
+                    rescue_spec.target_token,
+                    rescue_spec.distractor_token,
+                    cache_corrupt=False,
+                )
+                denoise_rows = sweep_resid_post_denoise(
+                    self.model,
+                    rescue_spec.corrupt_prompt,
+                    rescue_clean_cache,
+                    rescue_baseline,
+                    target_token=rescue_spec.target_token,
+                    distractor_token=rescue_spec.distractor_token,
+                )
+                rescue_best = best_residual_competitive(self.model, denoise_rows) or best_result(denoise_rows)
+                rescue_pairs = prompt_variant_pairs if rescue_spec.id == CANONICAL_FRANCE.id else rank_pairs
+                rescue_rows.extend(
+                    self._run_layer_band_rescue_for_spec(
+                        rescue_spec,
+                        baseline=rescue_baseline,
+                        clean_cache=rescue_clean_cache,
+                        focal_layer=rescue_best.layer,
+                        prompt_pairs_for_contrast=rescue_pairs,
+                    )
+                )
+            run.frontier_layer_band_rescue = rescue_rows
         run.frontier_latent_transfer = tiny_sae_latent_transfer(
             self.model,
             spec.corrupt_prompt,
@@ -566,7 +669,7 @@ class PearlyGatesRunner:
             target_token=spec.target_token,
             distractor_token=spec.distractor_token,
             focal_layer=best_den.layer,
-            prompt_pairs_for_training=pairs,
+            prompt_pairs_for_training=pairs[:8],
             steps=self.config.frontier.sae_steps,
             l1=self.config.frontier.sae_l1,
             topk=self.config.frontier.sae_topk,
@@ -612,12 +715,80 @@ class PearlyGatesRunner:
             if not validate_single_tokens(self.model, spec.target_token, spec.distractor_token)
         ]
 
+    def _rank_scaling_pairs(self) -> list[tuple[str, str]]:
+        pairs: list[tuple[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+
+        def add(clean: str, corrupt: str) -> None:
+            key = (clean, corrupt)
+            if key in seen:
+                return
+            seen.add(key)
+            pairs.append(key)
+
+        for spec in BENCHMARK_SUITE:
+            add(spec.clean_prompt, spec.corrupt_prompt)
+        for variant in PROMPT_VARIANTS:
+            add(variant.clean, variant.corrupt)
+        for variant in AUTO_STRESS_PAIRS:
+            add(variant.clean, variant.corrupt)
+        return pairs
+
+    def _layer_band_rescue_specs(self, *, primary_spec_id: str) -> list[BenchmarkSpec]:
+        requested = self.config.frontier.layer_band_rescue_surface_ids
+        if not requested:
+            return []
+        lookup = {spec.id: spec for spec in BENCHMARK_SUITE}
+        specs: list[BenchmarkSpec] = []
+        seen = {primary_spec_id}
+        for spec_id in requested:
+            if spec_id in seen:
+                continue
+            spec = lookup.get(spec_id)
+            if spec is None:
+                continue
+            seen.add(spec.id)
+            if validate_single_tokens(self.model, spec.target_token, spec.distractor_token):
+                continue
+            specs.append(spec)
+        return specs
+
+    def _run_layer_band_rescue_for_spec(
+        self,
+        spec: BenchmarkSpec,
+        *,
+        baseline: BaselineMetrics,
+        clean_cache: Any,
+        focal_layer: int,
+        prompt_pairs_for_contrast: Sequence[tuple[str, str]],
+    ) -> list[LayerBandRescueResult]:
+        bands = default_layer_bands(
+            focal_layer,
+            final_residual_layer_idx(self.model),
+            half_width=self.config.frontier.layer_band_half_width,
+        )
+        return layer_band_ablate_and_rescue(
+            self.model,
+            spec.corrupt_prompt,
+            clean_cache,
+            baseline,
+            target_token=spec.target_token,
+            distractor_token=spec.distractor_token,
+            bands=bands,
+            prompt_pairs_for_contrast=prompt_pairs_for_contrast,
+            rank=self.config.frontier.layer_band_rescue_rank,
+            surface_id=spec.id,
+            surface_domain=spec.domain,
+            focal_layer=focal_layer,
+        )
+
     def _add_frontier_layer_profiles(self, run: PearlyGatesRun) -> None:
         competitive_layers = final_residual_layer_idx(self.model)
         if competitive_layers <= 0 or run.primary is None:
             return
+        primary_label = "canonical" if run.primary.benchmark_id == CANONICAL_FRANCE.id else "primary"
         label_to_rows: dict[str, list[PatchResult]] = {
-            "canonical": [
+            primary_label: [
                 row for row in run.primary.resid_denoise if row.layer < competitive_layers
             ]
         }
@@ -627,10 +798,10 @@ class PearlyGatesRunner:
             layer_profile_from_results(label, rows, n_layers=competitive_layers)
             for label, rows in label_to_rows.items()
         ]
-        canonical_rows = label_to_rows.get("canonical", [])
+        canonical_rows = label_to_rows.get(primary_label, [])
         run.frontier_layer_profile_distances = [
             layer_profile_distance(
-                "canonical",
+                primary_label,
                 canonical_rows,
                 label,
                 rows,
@@ -640,8 +811,8 @@ class PearlyGatesRunner:
             if label != "canonical"
         ]
 
-    def run_milestone_blocks(self, run: PearlyGatesRun, mode: str) -> None:
-        spec = CANONICAL_FRANCE
+    def run_milestone_blocks(self, run: PearlyGatesRun, mode: str, primary_spec: BenchmarkSpec) -> None:
+        spec = primary_spec
         baseline, clean_cache, corrupt_cache, _, _ = run_clean_corrupt(
             self.model,
             spec.clean_prompt,
@@ -674,7 +845,9 @@ class PearlyGatesRunner:
                 layers=layers,
                 components=self.config.milestone.attention_path_components,
             )
-        if self.config.milestone.saelens or self.config.milestone.enabled or mode == "all":
+        # Pretrained SAEs are model- and hook-specific, so keep this explicitly
+        # opt-in even when --mode all is used for the generic milestone suite.
+        if self.config.milestone.saelens or self.config.milestone.enabled:
             run.saelens_transfer = saelens_topk_transfer(
                 self.model,
                 spec.corrupt_prompt,
@@ -733,6 +906,11 @@ class PearlyGatesRunner:
                     self.output_dir / "frontier_subspace_holdout.csv",
                     [run.frontier_subspace_holdout.to_dict()],
                 )
+            if run.frontier_rank_scaling:
+                write_csv(
+                    self.output_dir / "frontier_rank_scaling.csv",
+                    [row.to_dict() for row in run.frontier_rank_scaling],
+                )
             if run.frontier_shared_local:
                 write_csv(
                     self.output_dir / "frontier_shared_local.csv",
@@ -773,6 +951,11 @@ class PearlyGatesRunner:
                     self.output_dir / "frontier_layer_band_reroute_rows.csv",
                     [row.to_dict() for row in run.frontier_layer_band_reroute_rows],
                 )
+            if run.frontier_layer_band_rescue:
+                write_csv(
+                    self.output_dir / "frontier_layer_band_rescue.csv",
+                    [row.to_dict() for row in run.frontier_layer_band_rescue],
+                )
             if run.frontier_ranking:
                 write_csv(
                     self.output_dir / "frontier_residual_ranking.csv",
@@ -793,3 +976,5 @@ class PearlyGatesRunner:
                     self.output_dir / "attention_path_interventions.csv",
                     [row.to_dict() for row in run.attention_path_results],
                 )
+            if run.saelens_transfer:
+                write_csv(self.output_dir / "saelens_transfer.csv", [run.saelens_transfer.to_dict()])

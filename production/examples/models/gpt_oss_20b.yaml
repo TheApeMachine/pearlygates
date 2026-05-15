@@ -15,6 +15,7 @@ sweep:
   top_k: 6
   top_k_heads: 4
   min_abs_target_gap: 1.5
+  calibrate_primary: true
   run_benchmark_suite: true
   run_worldline_suite: false
   run_worldline_audit: false
@@ -31,6 +32,8 @@ frontier:
   random_subspace_trials: 2
   random_subspace_seed: 0
   subspace_holdout_pairs: 1
+  rank_scaling: true
+  rank_scaling_ranks: [1, 2, 4, 8, 16, 32]
   shared_local_rank: 1
   pairwise_cos: true
   layer_profiles: true

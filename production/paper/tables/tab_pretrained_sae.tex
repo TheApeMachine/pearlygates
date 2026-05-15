@@ -1,0 +1,15 @@
+\begin{table}[H]
+\centering
+\small
+\caption{Pretrained SAELens transfer on completed model runs. A small set of clean-minus-corrupt SAE latent deltas is patched into the corrupt run and scored with the same normalized restoration metrics.}
+\label{tab:pretrained-sae}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{llllrrrlll}
+\toprule
+Model & Primary & SAE id & Hook & Top-k & SAE dim & nt & nm & Top latents & Status \\
+\midrule
+google/gemma-2-2b-it & science\_diamond\_carbon & layer\_24/width\_16k/canonical & blocks.24.hook\_resid\_post & 32 & 16384 & 0.426 & 0.421 & 5563,14371,10994,10187,3505,14254,14870,2316,... & ok \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}

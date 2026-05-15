@@ -62,12 +62,12 @@ def fmt(value: object, digits: int = 3) -> str:
 def write_table(path: Path, caption: str, label_name: str, columns: list[str], rows: list[list[object]]) -> None:
     aligns = "l" + "r" * (len(columns) - 1)
     lines = [
-        r"\begin{table}[t]",
+        r"\begin{table}[H]",
         r"\centering",
         r"\small",
         rf"\caption{{{caption}}}",
         rf"\label{{{label_name}}}",
-        r"\resizebox{\linewidth}{!}{%",
+        r"\begin{adjustbox}{max width=\linewidth}",
         rf"\begin{{tabular}}{{{aligns}}}",
         r"\toprule",
         " & ".join(tex_escape(c) for c in columns) + r" \\",
@@ -78,8 +78,8 @@ def write_table(path: Path, caption: str, label_name: str, columns: list[str], r
     lines.extend(
         [
             r"\bottomrule",
-            r"\end{tabular}%",
-            r"}",
+            r"\end{tabular}",
+            r"\end{adjustbox}",
             r"\end{table}",
             "",
         ]
@@ -141,6 +141,44 @@ def subspace_table(run_dir: Path, out_dir: Path) -> None:
         "Low-rank residual-subspace transfer compared with the full donor residual and random orthonormal controls.",
         "tab:subspace-transfer",
         ["Setting", "Rank", "Full nt", "Subspace nt", "Transfer nt", "Random nt", "Full nm", "Subspace nm", "Transfer nm", "Random nm"],
+        rows,
+    )
+
+
+def rank_scaling_table(run_dir: Path, out_dir: Path) -> None:
+    df = read_csv(run_dir / "frontier_rank_scaling.csv")
+    if df.empty:
+        return
+    for col in [
+        "requested_rank",
+        "rank",
+        "transfer_nt",
+        "transfer_nm",
+        "random_nt_mean",
+        "cumulative_energy",
+        "spectral_effective_rank",
+        "participation_rank",
+    ]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    df = df.sort_values(["rank", "requested_rank"])
+    rows = [
+        [
+            int(row["requested_rank"]) if np.isfinite(row["requested_rank"]) else "--",
+            int(row["rank"]) if np.isfinite(row["rank"]) else "--",
+            fmt(row["transfer_nt"]),
+            fmt(row["transfer_nm"]),
+            fmt(row["random_nt_mean"], 4),
+            fmt(row["cumulative_energy"]),
+            fmt(row["spectral_effective_rank"]),
+            fmt(row["participation_rank"]),
+        ]
+        for _, row in df.iterrows()
+    ]
+    write_table(
+        out_dir / "tab_rank_scaling.tex",
+        "Rank-scaling diagnostic for residual-subspace recovery. Requested ranks above the fitted delta-matrix rank are capped to the available actual rank.",
+        "tab:rank-scaling",
+        ["Req. rank", "Rank", "Transfer nt", "Transfer nm", "Random nt", "Cum. energy", "Entropy rank", "Part. rank"],
         rows,
     )
 
@@ -415,6 +453,81 @@ def layer_band_table(run_dir: Path, out_dir: Path) -> None:
     )
 
 
+def layer_band_rescue_table(run_dir: Path, out_dir: Path) -> None:
+    df = read_csv(run_dir / "frontier_layer_band_rescue.csv")
+    if df.empty:
+        return
+    for col in ["ablated_count", "rank", "target_logit", "logit_margin", "nt", "nm", "focal_layer"]:
+        if col not in df:
+            df[col] = np.nan
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    if "surface_id" not in df:
+        df["surface_id"] = "primary"
+    if "surface_domain" not in df:
+        df["surface_domain"] = ""
+
+    def layer_and_nt(row: pd.Series | None) -> str:
+        if row is None:
+            return "--"
+        layer_text = str(row.get("rescue_layers", ""))
+        if layer_text == "nan" or not layer_text:
+            layer_text = "--"
+        return f"{tex_escape(layer_text)} / {fmt(row['nt'])}"
+
+    rows = []
+    for surface_id, group in df.groupby("surface_id", sort=False):
+        if group.empty:
+            continue
+        max_count = int(group["ablated_count"].max())
+        band_df = group[group["ablated_count"] == max_count].copy()
+        if band_df.empty:
+            continue
+        none = band_df[band_df["rescue_mode"] == "none"]
+        best_full = band_df[
+            (band_df["rescue_mode"] == "full")
+            & (band_df["rescue_label"] != "joint band")
+            & np.isfinite(band_df["nt"])
+        ]
+        best_subspace = band_df[
+            (band_df["rescue_mode"] == "subspace")
+            & (band_df["rescue_label"] != "joint band")
+            & np.isfinite(band_df["nt"])
+        ]
+        joint_full = band_df[(band_df["rescue_mode"] == "full") & (band_df["rescue_label"] == "joint band")]
+        joint_subspace = band_df[(band_df["rescue_mode"] == "subspace") & (band_df["rescue_label"] == "joint band")]
+        best_full_row = best_full.sort_values("nt", ascending=False).iloc[0] if not best_full.empty else None
+        best_subspace_row = best_subspace.sort_values("nt", ascending=False).iloc[0] if not best_subspace.empty else None
+        joint_full_row = joint_full.iloc[0] if not joint_full.empty else None
+        joint_subspace_row = joint_subspace.iloc[0] if not joint_subspace.empty else None
+        subspace_gap = (
+            float(joint_subspace_row["nt"]) - float(best_subspace_row["nt"])
+            if joint_subspace_row is not None and best_subspace_row is not None
+            else np.nan
+        )
+        first = band_df.iloc[0]
+        rows.append(
+            [
+                tex_escape(label(surface_id)),
+                tex_escape(label(first.get("surface_domain", ""))),
+                int(first["focal_layer"]) if np.isfinite(first["focal_layer"]) else "--",
+                tex_escape(first["band_label"]),
+                fmt(none.iloc[0]["nt"]) if not none.empty else "--",
+                layer_and_nt(best_full_row),
+                fmt(joint_full_row["nt"]) if joint_full_row is not None else "--",
+                layer_and_nt(best_subspace_row),
+                fmt(joint_subspace_row["nt"]) if joint_subspace_row is not None else "--",
+                fmt(subspace_gap),
+            ]
+        )
+    write_table(
+        out_dir / "tab_layer_band_rescue.tex",
+        "Layer-band ablate-and-rescue diagnostic across selected factual surfaces. For each surface, the widest band around that surface's best denoise layer is zeroed; best single-layer full and subspace rescues are compared with joint band rescues. The subspace gap is joint subspace nt minus best single-layer subspace nt.",
+        "tab:layer-band-rescue",
+        ["Surface", "Domain", "Focal L", "Band", "No rescue", "Best full", "Joint full", "Best subspace", "Joint subspace", "Subspace gap"],
+        rows,
+    )
+
+
 def attention_path_table(run_dir: Path, out_dir: Path) -> None:
     df = read_csv(run_dir / "attention_path_interventions.csv")
     if df.empty:
@@ -453,6 +566,7 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     domain_summary(args.run_dir, args.out_dir)
     subspace_table(args.run_dir, args.out_dir)
+    rank_scaling_table(args.run_dir, args.out_dir)
     shared_local_table(args.run_dir, args.out_dir)
     worldline_geometry_table(args.run_dir, args.out_dir)
     layer_profiles_table(args.run_dir, args.out_dir)
@@ -460,6 +574,7 @@ def main() -> None:
     worldline_table(args.run_dir, args.out_dir)
     cross_domain_table(args.run_dir, args.out_dir)
     layer_band_table(args.run_dir, args.out_dir)
+    layer_band_rescue_table(args.run_dir, args.out_dir)
     attention_path_table(args.run_dir, args.out_dir)
     print(f"Wrote LaTeX tables to {args.out_dir}")
 

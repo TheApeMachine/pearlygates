@@ -1,9 +1,9 @@
-\begin{table}[t]
+\begin{table}[H]
 \centering
 \small
 \caption{Low-rank residual-subspace transfer compared with the full donor residual and random orthonormal controls.}
 \label{tab:subspace-transfer}
-\resizebox{\linewidth}{!}{%
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{lrrrrrrrrr}
 \toprule
 Setting & Rank & Full nt & Subspace nt & Transfer nt & Random nt & Full nm & Subspace nm & Transfer nm & Random nm \\
@@ -11,6 +11,6 @@ Setting & Rank & Full nt & Subspace nt & Transfer nt & Random nt & Full nm & Sub
 fit & 8 & 1.196 & 1.191 & 0.996 & 0.0000 & 0.786 & 0.784 & 0.998 & 0.0005 \\
 holdout & 6 & 1.196 & 1.191 & 0.996 & -0.0034 & 0.786 & 0.784 & 0.998 & -0.0005 \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular}
+\end{adjustbox}
 \end{table}

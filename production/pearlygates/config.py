@@ -29,6 +29,8 @@ class SweepConfig:
     top_k: int = 10
     top_k_heads: int = 15
     min_abs_target_gap: float = 1.5
+    primary_spec_id: str = "geo_france_canonical"
+    calibrate_primary: bool = False
     run_benchmark_suite: bool = True
     run_worldline_suite: bool = False
     run_worldline_audit: bool = True
@@ -47,6 +49,8 @@ class FrontierConfig:
     random_subspace_trials: int = 3
     random_subspace_seed: int = 0
     subspace_holdout_pairs: int = 0
+    rank_scaling: bool = True
+    rank_scaling_ranks: list[int] = field(default_factory=lambda: [1, 2, 4, 8, 16, 32])
     shared_local_rank: int = 1
     pairwise_cos: bool = True
     layer_profiles: bool = True
@@ -58,6 +62,9 @@ class FrontierConfig:
     cross_domain_empirical_null_trials: int = 3
     cross_domain_empirical_null_seed: int = 0
     layer_band_reroute: bool = False
+    layer_band_rescue: bool = False
+    layer_band_rescue_rank: int = 8
+    layer_band_rescue_surface_ids: list[str] = field(default_factory=list)
     layer_band_half_width: int = 2
     sae_steps: int = 280
     sae_l1: float = 5e-3
@@ -127,6 +134,8 @@ class RunConfig:
         os.environ["PG_RANDOM_SUBSPACE_TRIALS"] = str(self.frontier.random_subspace_trials)
         os.environ["PG_RANDOM_SUBSPACE_SEED"] = str(self.frontier.random_subspace_seed)
         os.environ["PG_SUBSPACE_HOLDOUT_PAIRS"] = str(self.frontier.subspace_holdout_pairs)
+        os.environ["PG_RANK_SCALING"] = "1" if self.frontier.rank_scaling else "0"
+        os.environ["PG_RANK_SCALING_RANKS"] = ",".join(map(str, self.frontier.rank_scaling_ranks))
         os.environ["PG_SHARED_LOCAL_RANK"] = str(self.frontier.shared_local_rank)
         os.environ["PG_FRONTIER_PAIRWISE_COS"] = "1" if self.frontier.pairwise_cos else "0"
         os.environ["PG_LAYER_PROFILES"] = "1" if self.frontier.layer_profiles else "0"
@@ -139,6 +148,9 @@ class RunConfig:
         os.environ["PG_CROSS_DOMAIN_EMPIRICAL_NULL_TRIALS"] = str(self.frontier.cross_domain_empirical_null_trials)
         os.environ["PG_CROSS_DOMAIN_EMPIRICAL_NULL_SEED"] = str(self.frontier.cross_domain_empirical_null_seed)
         os.environ["PG_LAYER_BAND_REROUTE"] = "1" if self.frontier.layer_band_reroute else "0"
+        os.environ["PG_LAYER_BAND_RESCUE"] = "1" if self.frontier.layer_band_rescue else "0"
+        os.environ["PG_LAYER_BAND_RESCUE_RANK"] = str(self.frontier.layer_band_rescue_rank)
+        os.environ["PG_LAYER_BAND_RESCUE_SURFACE_IDS"] = ",".join(self.frontier.layer_band_rescue_surface_ids)
         os.environ["PG_LAYER_BAND_HALF_WIDTH"] = str(self.frontier.layer_band_half_width)
         os.environ["PG_SAE_STEPS"] = str(self.frontier.sae_steps)
         os.environ["PG_SAE_L1"] = str(self.frontier.sae_l1)

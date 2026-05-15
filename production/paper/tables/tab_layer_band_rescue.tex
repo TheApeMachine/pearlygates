@@ -1,0 +1,19 @@
+\begin{table}[H]
+\centering
+\small
+\caption{Layer-band ablate-and-rescue diagnostic across selected factual surfaces. For each surface, the widest band around that surface's best denoise layer is zeroed; best single-layer full and subspace rescues are compared with joint band rescues. The subspace gap is joint subspace nt minus best single-layer subspace nt.}
+\label{tab:layer-band-rescue}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Surface & Domain & Focal L & Band & No rescue & Best full & Joint full & Best subspace & Joint subspace & Subspace gap \\
+\midrule
+France canonical & geography & 12 & L10-L14 & -7.604 & 14 / 1.144 & 1.144 & 14 / -0.814 & 1.191 & 2.005 \\
+lit author macbeth credit & literature & 12 & L10-L14 & -3.800 & 14 / 1.057 & 1.057 & 14 / -0.111 & 1.057 & 1.168 \\
+sport curling playing surface & sports inference & 14 & L12-L14 & -1.211 & 14 / 0.907 & 0.907 & 14 / -0.129 & 0.920 & 1.049 \\
+physics iron ambient phase & matter physics & 9 & L7-L11 & -2.241 & 11 / 0.844 & 0.844 & 11 / -1.210 & 0.794 & 2.005 \\
+science diamond carbon & physical chemistry & 13 & L11-L14 & -2.071 & 14 / 0.988 & 0.988 & 14 / -0.284 & 0.711 & 0.995 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
