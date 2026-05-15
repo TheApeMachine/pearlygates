@@ -106,6 +106,7 @@ class PearlyGatesRun:
     frontier_subspace: SubspacePatchResult | None = None
     frontier_subspace_holdout: SubspacePatchResult | None = None
     frontier_shared_local: SharedLocalDecompositionResult | None = None
+    frontier_worldline_shared_local: SharedLocalDecompositionResult | None = None
     frontier_layer_profiles: list[LayerProfileResult] = field(default_factory=list)
     frontier_layer_profile_distances: list[LayerProfileDistance] = field(default_factory=list)
     frontier_cross_domain_transfer: list[CrossDomainTransferResult] = field(default_factory=list)
@@ -512,12 +513,21 @@ class PearlyGatesRunner:
             )
         if self.config.frontier.pairwise_cos:
             run.frontier_pairwise_cosines = pairwise_abs_cosines(per_pair_unit_deltas_lastpos(self.model, best_den.layer, pairs))
+        worldline_specs = self._selected_worldline_patch_specs() if self.config.sweep.run_worldline_suite else []
+        if worldline_specs:
+            worldline_pairs = [(worldline.clean_prompt, worldline.corrupt_prompt) for worldline in worldline_specs]
+            run.frontier_worldline_shared_local = shared_local_decomposition(
+                self.model,
+                best_den.layer,
+                worldline_pairs,
+                shared_rank=self.config.frontier.shared_local_rank,
+            )
         if self.config.frontier.layer_profiles:
             self._add_frontier_layer_profiles(run)
         if self.config.frontier.cross_domain_transfer:
             run.frontier_cross_domain_transfer = cross_domain_subspace_transfer(
                 self.model,
-                specs=self._cross_domain_specs(),
+                specs=self._cross_domain_specs(worldline_specs=worldline_specs),
                 fit_domains=self.config.frontier.cross_domain_fit_domains,
                 fit_domain_groups=self.config.frontier.cross_domain_fit_groups,
                 focal_layer=best_den.layer,
@@ -526,6 +536,8 @@ class PearlyGatesRunner:
                 include_fit_domain_tests=self.config.frontier.cross_domain_include_fit_domain_tests,
                 random_trials=self.config.frontier.random_subspace_trials,
                 random_seed=self.config.frontier.random_subspace_seed,
+                empirical_null_trials=self.config.frontier.cross_domain_empirical_null_trials,
+                empirical_null_seed=self.config.frontier.cross_domain_empirical_null_seed,
             )
             run.frontier_cross_domain_summary = cross_domain_transfer_summary(run.frontier_cross_domain_transfer)
         if self.config.frontier.layer_band_reroute:
@@ -581,11 +593,19 @@ class PearlyGatesRunner:
             seed=self.config.frontier.attack_seed,
         )
 
-    def _cross_domain_specs(self) -> list[BenchmarkSpec]:
+    def _selected_worldline_patch_specs(self) -> list[BenchmarkSpec]:
+        if not self.config.sweep.run_worldline_suite:
+            return []
+        selected, _surface_rows, _surface_skipped = self.select_worldline_patch_surfaces(WORLDLINE_SUITE)
+        return [
+            spec
+            for spec in selected
+            if not validate_single_tokens(self.model, spec.target_token, spec.distractor_token)
+        ]
+
+    def _cross_domain_specs(self, *, worldline_specs: Sequence[BenchmarkSpec] | None = None) -> list[BenchmarkSpec]:
         specs = list(BENCHMARK_SUITE)
-        if self.config.sweep.run_worldline_suite:
-            selected, _surface_rows, _surface_skipped = self.select_worldline_patch_surfaces(WORLDLINE_SUITE)
-            specs.extend(selected)
+        specs.extend(worldline_specs if worldline_specs is not None else self._selected_worldline_patch_specs())
         return [
             spec
             for spec in specs
@@ -717,6 +737,11 @@ class PearlyGatesRunner:
                 write_csv(
                     self.output_dir / "frontier_shared_local.csv",
                     [run.frontier_shared_local.to_dict()],
+                )
+            if run.frontier_worldline_shared_local:
+                write_csv(
+                    self.output_dir / "frontier_worldline_shared_local.csv",
+                    [run.frontier_worldline_shared_local.to_dict()],
                 )
             if run.frontier_layer_profiles:
                 write_csv(

@@ -41,6 +41,10 @@ class SubspacePatchResult:
     random_nt_sd: float | None = None
     random_nm_mean: float | None = None
     random_nm_sd: float | None = None
+    empirical_nt_mean: float | None = None
+    empirical_nt_sd: float | None = None
+    empirical_nm_mean: float | None = None
+    empirical_nm_sd: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "transfer_nt", transfer_efficiency(self.subspace_nt, self.full_nt))
@@ -143,6 +147,10 @@ class CrossDomainTransferResult:
     random_nt_sd: float | None
     random_nm_mean: float | None
     random_nm_sd: float | None
+    empirical_nt_mean: float | None
+    empirical_nt_sd: float | None
+    empirical_nm_mean: float | None
+    empirical_nm_sd: float | None
     clean_target_gap: float
     clean_margin_gap: float
     fit_domains: str = ""
@@ -151,6 +159,10 @@ class CrossDomainTransferResult:
     random_nm_gap: float = field(init=False)
     random_nt_z: float = field(init=False)
     random_nm_z: float = field(init=False)
+    empirical_nt_gap: float = field(init=False)
+    empirical_nm_gap: float = field(init=False)
+    empirical_nt_z: float = field(init=False)
+    empirical_nm_z: float = field(init=False)
     skipped_reason: str = ""
 
     def __post_init__(self) -> None:
@@ -158,6 +170,10 @@ class CrossDomainTransferResult:
         object.__setattr__(self, "random_nm_gap", finite_difference(self.subspace_nm, self.random_nm_mean))
         object.__setattr__(self, "random_nt_z", finite_z_score(self.subspace_nt, self.random_nt_mean, self.random_nt_sd))
         object.__setattr__(self, "random_nm_z", finite_z_score(self.subspace_nm, self.random_nm_mean, self.random_nm_sd))
+        object.__setattr__(self, "empirical_nt_gap", finite_difference(self.subspace_nt, self.empirical_nt_mean))
+        object.__setattr__(self, "empirical_nm_gap", finite_difference(self.subspace_nm, self.empirical_nm_mean))
+        object.__setattr__(self, "empirical_nt_z", finite_z_score(self.subspace_nt, self.empirical_nt_mean, self.empirical_nt_sd))
+        object.__setattr__(self, "empirical_nm_z", finite_z_score(self.subspace_nm, self.empirical_nm_mean, self.empirical_nm_sd))
         if not self.fit_domains:
             object.__setattr__(self, "fit_domains", self.fit_domain)
 
@@ -183,6 +199,9 @@ class CrossDomainAggregateResult:
     mean_random_nt: float
     mean_random_nt_gap: float
     mean_random_nt_z: float
+    mean_empirical_nt: float
+    mean_empirical_nt_gap: float
+    mean_empirical_nt_z: float
     mean_full_nt: float
     mean_full_nm: float
 
@@ -676,6 +695,7 @@ def evaluate_basis_transfer(
     q_rows: torch.Tensor,
     random_trials: int,
     random_seed: int,
+    empirical_q_rows: Sequence[torch.Tensor] = (),
 ) -> tuple[BaselineMetrics, SubspacePatchResult]:
     clean_logits, clean_cache = model.run_with_cache(clean_prompt)
     corrupt_logits, _ = model.run_with_cache(corrupt_prompt)
@@ -685,15 +705,22 @@ def evaluate_basis_transfer(
     target_token_id = model.to_single_token(target_token)
     distractor_token_id = model.to_single_token(distractor_token)
 
-    logits_sub = model.run_with_hooks(corrupt_prompt, fwd_hooks=[(hook_name, make_subspace_residual_hook(clean_cache, q_rows))])
-    _, _, _, nt_s, nm_s = patch_metrics(
-        model,
-        logits_sub,
-        target_token_id,
-        distractor_token_id,
-        baseline,
-        direction="denoise",
-    )
+    def eval_q(candidate_q_rows: torch.Tensor) -> tuple[float, float]:
+        logits = model.run_with_hooks(
+            corrupt_prompt,
+            fwd_hooks=[(hook_name, make_subspace_residual_hook(clean_cache, candidate_q_rows))],
+        )
+        _, _, _, nt, nm = patch_metrics(
+            model,
+            logits,
+            target_token_id,
+            distractor_token_id,
+            baseline,
+            direction="denoise",
+        )
+        return nt, nm
+
+    nt_s, nm_s = eval_q(q_rows)
     logits_full = model.run_with_hooks(corrupt_prompt, fwd_hooks=[(hook_name, last_pos_full_patch(clean_cache))])
     _, _, _, nt_f, nm_f = patch_metrics(
         model,
@@ -710,19 +737,21 @@ def evaluate_basis_transfer(
         gen = torch.Generator()
         gen.manual_seed(random_seed + i)
         random_q = random_row_orthonormal_basis(dim=int(model.cfg.d_model), rank=rank, generator=gen)
-        logits_random = model.run_with_hooks(corrupt_prompt, fwd_hooks=[(hook_name, make_subspace_residual_hook(clean_cache, random_q))])
-        _, _, _, nt_r, nm_r = patch_metrics(
-            model,
-            logits_random,
-            target_token_id,
-            distractor_token_id,
-            baseline,
-            direction="denoise",
-        )
+        nt_r, nm_r = eval_q(random_q)
         r_nt.append(nt_r)
         r_nm.append(nm_r)
     nt_mean, nt_sd = finite_mean_sd(r_nt)
     nm_mean, nm_sd = finite_mean_sd(r_nm)
+
+    empirical_nt: list[float] = []
+    empirical_nm: list[float] = []
+    for empirical_q in empirical_q_rows:
+        nt_e, nm_e = eval_q(empirical_q)
+        empirical_nt.append(nt_e)
+        empirical_nm.append(nm_e)
+    empirical_nt_mean, empirical_nt_sd = finite_mean_sd(empirical_nt)
+    empirical_nm_mean, empirical_nm_sd = finite_mean_sd(empirical_nm)
+
     return baseline, SubspacePatchResult(
         layer=focal_layer,
         rank=rank,
@@ -734,6 +763,10 @@ def evaluate_basis_transfer(
         random_nt_sd=nt_sd,
         random_nm_mean=nm_mean,
         random_nm_sd=nm_sd,
+        empirical_nt_mean=empirical_nt_mean,
+        empirical_nt_sd=empirical_nt_sd,
+        empirical_nm_mean=empirical_nm_mean,
+        empirical_nm_sd=empirical_nm_sd,
     )
 
 
@@ -749,25 +782,74 @@ def cross_domain_subspace_transfer(
     include_fit_domain_tests: bool = False,
     random_trials: int = 3,
     random_seed: int = 0,
+    empirical_null_trials: int = 0,
+    empirical_null_seed: int = 0,
 ) -> list[CrossDomainTransferResult]:
     by_domain: dict[str, list[Any]] = {}
     for spec in specs:
         by_domain.setdefault(str(spec.domain), []).append(spec)
+    delta_cache: dict[str, torch.Tensor] = {}
+
+    def spec_key(spec: Any) -> str:
+        return f"{getattr(spec, 'id', id(spec))}:{spec.clean_prompt}:{spec.corrupt_prompt}"
+
+    def delta_for_spec(spec: Any) -> torch.Tensor:
+        key = spec_key(spec)
+        if key not in delta_cache:
+            delta_cache[key] = collect_residual_deltas(
+                model,
+                [focal_layer],
+                [(spec.clean_prompt, spec.corrupt_prompt)],
+            )[0]
+        return delta_cache[key]
+
+    def empirical_null_bases(
+        *,
+        active_fit_domains: set[str],
+        test_domain: str,
+        n_fit: int,
+        fit_rank: int,
+        trial_seed: int,
+    ) -> list[torch.Tensor]:
+        if empirical_null_trials <= 0:
+            return []
+        pool = [
+            spec
+            for spec in specs
+            if str(spec.domain) not in active_fit_domains and str(spec.domain) != test_domain
+        ]
+        sample_size = min(max(1, int(n_fit)), len(pool))
+        if sample_size < fit_rank:
+            return []
+        rng = random.Random(trial_seed)
+        bases: list[torch.Tensor] = []
+        for _ in range(empirical_null_trials):
+            sampled = rng.sample(pool, sample_size)
+            bases.append(contrast_basis_rows([delta_for_spec(spec) for spec in sampled], rank=fit_rank))
+        return bases
+
     rows: list[CrossDomainTransferResult] = []
     for fit_domain, fit_domain_list in normalize_cross_domain_fit_groups(fit_domains, fit_domain_groups):
         fit_specs = [spec for domain in fit_domain_list for spec in by_domain.get(domain, [])]
         if not fit_specs:
             continue
         active_fit_domains = sorted({str(spec.domain) for spec in fit_specs})
+        active_fit_domain_set = set(active_fit_domains)
         active_fit_domain_string = ",".join(active_fit_domains)
-        fit_pairs = [(spec.clean_prompt, spec.corrupt_prompt) for spec in fit_specs]
-        delta_vecs = collect_residual_deltas(model, [focal_layer], fit_pairs)
+        delta_vecs = [delta_for_spec(spec) for spec in fit_specs]
         fit_rank = max(1, min(int(rank), len(delta_vecs), int(model.cfg.d_model)))
         q_rows = contrast_basis_rows(delta_vecs, rank=fit_rank)
-        for test_spec in specs:
+        for test_index, test_spec in enumerate(specs):
             if not include_fit_domain_tests and str(test_spec.domain) in active_fit_domains:
                 continue
             try:
+                empirical_q_rows = empirical_null_bases(
+                    active_fit_domains=active_fit_domain_set,
+                    test_domain=str(test_spec.domain),
+                    n_fit=len(fit_specs),
+                    fit_rank=fit_rank,
+                    trial_seed=empirical_null_seed + test_index,
+                )
                 baseline, result = evaluate_basis_transfer(
                     model,
                     clean_prompt=test_spec.clean_prompt,
@@ -778,6 +860,7 @@ def cross_domain_subspace_transfer(
                     q_rows=q_rows,
                     random_trials=random_trials,
                     random_seed=random_seed,
+                    empirical_q_rows=empirical_q_rows,
                 )
             except Exception as exc:
                 rows.append(
@@ -798,6 +881,10 @@ def cross_domain_subspace_transfer(
                         random_nt_sd=None,
                         random_nm_mean=None,
                         random_nm_sd=None,
+                        empirical_nt_mean=None,
+                        empirical_nt_sd=None,
+                        empirical_nm_mean=None,
+                        empirical_nm_sd=None,
                         clean_target_gap=float("nan"),
                         clean_margin_gap=float("nan"),
                         fit_domains=active_fit_domain_string,
@@ -829,6 +916,10 @@ def cross_domain_subspace_transfer(
                     random_nt_sd=result.random_nt_sd,
                     random_nm_mean=result.random_nm_mean,
                     random_nm_sd=result.random_nm_sd,
+                    empirical_nt_mean=result.empirical_nt_mean,
+                    empirical_nt_sd=result.empirical_nt_sd,
+                    empirical_nm_mean=result.empirical_nm_mean,
+                    empirical_nm_sd=result.empirical_nm_sd,
                     clean_target_gap=baseline.target_gap,
                     clean_margin_gap=baseline.margin_gap,
                     fit_domains=active_fit_domain_string,
@@ -865,6 +956,9 @@ def cross_domain_transfer_summary(rows: Sequence[CrossDomainTransferResult]) -> 
                 mean_random_nt=finite_mean([row.random_nt_mean for row in eligible]),
                 mean_random_nt_gap=finite_mean([row.random_nt_gap for row in eligible]),
                 mean_random_nt_z=finite_mean([row.random_nt_z for row in eligible]),
+                mean_empirical_nt=finite_mean([row.empirical_nt_mean for row in eligible]),
+                mean_empirical_nt_gap=finite_mean([row.empirical_nt_gap for row in eligible]),
+                mean_empirical_nt_z=finite_mean([row.empirical_nt_z for row in eligible]),
                 mean_full_nt=finite_mean([row.full_nt for row in eligible]),
                 mean_full_nm=finite_mean([row.full_nm for row in eligible]),
             )

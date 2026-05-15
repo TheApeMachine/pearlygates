@@ -55,6 +55,8 @@ class FrontierConfig:
     cross_domain_fit_groups: list[list[str]] = field(default_factory=list)
     cross_domain_rank: int = 8
     cross_domain_include_fit_domain_tests: bool = False
+    cross_domain_empirical_null_trials: int = 3
+    cross_domain_empirical_null_seed: int = 0
     layer_band_reroute: bool = False
     layer_band_half_width: int = 2
     sae_steps: int = 280
@@ -134,6 +136,8 @@ class RunConfig:
             ",".join(group) for group in self.frontier.cross_domain_fit_groups
         )
         os.environ["PG_CROSS_DOMAIN_RANK"] = str(self.frontier.cross_domain_rank)
+        os.environ["PG_CROSS_DOMAIN_EMPIRICAL_NULL_TRIALS"] = str(self.frontier.cross_domain_empirical_null_trials)
+        os.environ["PG_CROSS_DOMAIN_EMPIRICAL_NULL_SEED"] = str(self.frontier.cross_domain_empirical_null_seed)
         os.environ["PG_LAYER_BAND_REROUTE"] = "1" if self.frontier.layer_band_reroute else "0"
         os.environ["PG_LAYER_BAND_HALF_WIDTH"] = str(self.frontier.layer_band_half_width)
         os.environ["PG_SAE_STEPS"] = str(self.frontier.sae_steps)

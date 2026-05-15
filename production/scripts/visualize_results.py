@@ -45,6 +45,7 @@ CSV_NAMES = {
     "frontier_pairwise_cosines": "frontier_pairwise_cosines.csv",
     "frontier_residual_ranking": "frontier_residual_ranking.csv",
     "frontier_shared_local": "frontier_shared_local.csv",
+    "frontier_worldline_shared_local": "frontier_worldline_shared_local.csv",
     "frontier_subspace": "frontier_subspace.csv",
     "frontier_subspace_holdout": "frontier_subspace_holdout.csv",
     "attention_path_interventions": "attention_path_interventions.csv",
@@ -526,6 +527,61 @@ def shared_local(frames: FrameMap, _: Path) -> plt.Figure | None:
     return finish(fig)
 
 
+def worldline_shared_local(frames: FrameMap, _: Path) -> plt.Figure | None:
+    rows = []
+    has_worldline = False
+    for key, label in [
+        ("frontier_shared_local", "prompt variants"),
+        ("frontier_worldline_shared_local", "worldline surfaces"),
+    ]:
+        df = numeric(
+            frames[key],
+            [
+                "shared_energy_fraction",
+                "local_energy_fraction",
+                "mean_subspace_alignment",
+                "residual_pairwise_abs_cos_mean",
+                "residual_norm_mean",
+            ],
+        )
+        if df.empty:
+            continue
+        has_worldline = has_worldline or key == "frontier_worldline_shared_local"
+        row = df.iloc[0]
+        rows.append(
+            {
+                "family": label,
+                "shared_energy": row["shared_energy_fraction"],
+                "local_energy": row["local_energy_fraction"],
+                "alignment": row["mean_subspace_alignment"],
+                "residual_cosine": row["residual_pairwise_abs_cos_mean"],
+                "residual_norm": row["residual_norm_mean"],
+                "surfaces": row.get("n_surfaces", np.nan),
+            }
+        )
+    if not rows or not has_worldline:
+        return None
+    df = pd.DataFrame(rows).set_index("family")
+    fig = setup_fig("Worldline Shared/Local Residual Geometry", figsize=(12.5, 7.4))
+    axes = fig.subplots(1, 2)
+    df[["shared_energy", "local_energy"]].plot(kind="bar", ax=axes[0], color=["#4c78a8", "#f58518"])
+    axes[0].set_ylim(0, 1)
+    axes[0].set_xlabel("")
+    axes[0].set_ylabel("energy fraction")
+    axes[0].set_title("energy split")
+    axes[0].tick_params(axis="x", rotation=20)
+    df[["alignment", "residual_cosine"]].plot(kind="bar", ax=axes[1], color=["#54a24b", "#e45756"])
+    axes[1].set_xlabel("")
+    axes[1].set_title("geometry diagnostics")
+    axes[1].tick_params(axis="x", rotation=20)
+    for ax in axes:
+        ax.grid(axis="y", alpha=0.25)
+        ax.legend()
+    for ix, row in enumerate(df.itertuples()):
+        axes[0].text(ix, 1.02, f"n={int(row.surfaces)}" if np.isfinite(row.surfaces) else "n=--", ha="center", fontsize=9)
+    return finish(fig)
+
+
 def frontier_profiles(frames: FrameMap, _: Path) -> plt.Figure | None:
     df = numeric(frames["frontier_layer_profiles"], ["peak_layer", "mean_layer", "layer_sd", "normalized_entropy", "effective_layers", "top3_mass"])
     if df.empty:
@@ -657,7 +713,10 @@ def cross_domain_transfer_heatmap(frames: FrameMap, _: Path) -> plt.Figure | Non
 
 
 def cross_domain_random_gap(frames: FrameMap, _: Path) -> plt.Figure | None:
-    summary = numeric(frames["frontier_cross_domain_summary"], ["mean_transfer_nt", "mean_random_nt_gap", "mean_random_nt_z"])
+    summary = numeric(
+        frames["frontier_cross_domain_summary"],
+        ["mean_transfer_nt", "mean_random_nt_gap", "mean_random_nt_z", "mean_empirical_nt_gap"],
+    )
     if not summary.empty:
         df = summary[summary["n_eligible"].fillna(0).astype(int) > 0].copy()
         if df.empty:
@@ -665,8 +724,8 @@ def cross_domain_random_gap(frames: FrameMap, _: Path) -> plt.Figure | None:
         df = df.sort_values("mean_transfer_nt")
         labels = [f"{short_label(row.fit_domain, 14)} -> {short_label(row.test_domain, 18)}" for row in df.itertuples()]
         y = np.arange(len(df))
-        fig = setup_fig("Cross-Domain Aggregate Transfer vs Random Control", figsize=dynamic_figsize(rows=len(df), cols=2, base=(12.0, 8.5), row_height=0.36))
-        axes = fig.subplots(1, 2, sharey=True)
+        fig = setup_fig("Cross-Domain Aggregate Transfer vs Null Controls", figsize=dynamic_figsize(rows=len(df), cols=3, base=(13.5, 8.5), row_height=0.36))
+        axes = fig.subplots(1, 3, sharey=True)
         axes[0].barh(y, df["mean_transfer_nt"], color="#4c78a8")
         axes[0].axvline(1.0, color="black", lw=1, alpha=0.35)
         axes[0].set_xlabel("mean transfer nt")
@@ -675,25 +734,30 @@ def cross_domain_random_gap(frames: FrameMap, _: Path) -> plt.Figure | None:
         axes[1].barh(y, df["mean_random_nt_gap"], color="#e45756")
         axes[1].axvline(0.0, color="black", lw=1, alpha=0.35)
         axes[1].set_xlabel("mean subspace nt - random nt")
+        if "mean_empirical_nt_gap" in df:
+            axes[2].barh(y, df["mean_empirical_nt_gap"], color="#f58518")
+        axes[2].axvline(0.0, color="black", lw=1, alpha=0.35)
+        axes[2].set_xlabel("mean subspace nt - empirical nt")
         for ax in axes:
             ax.grid(axis="x", alpha=0.25)
         return finish(fig)
     df = frames["frontier_cross_domain_transfer"]
     if df.empty:
         return None
-    df = numeric(df, ["subspace_nt", "random_nt_mean", "transfer_nt", "clean_target_gap"])
+    df = numeric(df, ["subspace_nt", "random_nt_mean", "empirical_nt_mean", "transfer_nt", "clean_target_gap"])
     df = df[df["skipped_reason"].fillna("") == ""].copy()
     if df.empty:
         return None
     df["gap_vs_random"] = df["subspace_nt"] - df["random_nt_mean"]
+    df["gap_vs_empirical"] = df["subspace_nt"] - df["empirical_nt_mean"] if "empirical_nt_mean" in df else np.nan
     df = df.sort_values("transfer_nt")
     labels = [
         f"{short_label(row.fit_domain, 12)} -> {short_label(row.test_id, 20)}"
         for row in df.itertuples()
     ]
     y = np.arange(len(df))
-    fig = setup_fig("Cross-Domain Subspace Transfer vs Random Control", figsize=dynamic_figsize(rows=len(df), cols=2, base=(12.0, 8.5), row_height=0.36))
-    axes = fig.subplots(1, 2, sharey=True)
+    fig = setup_fig("Cross-Domain Subspace Transfer vs Null Controls", figsize=dynamic_figsize(rows=len(df), cols=3, base=(13.5, 8.5), row_height=0.36))
+    axes = fig.subplots(1, 3, sharey=True)
     axes[0].barh(y, df["transfer_nt"], color="#4c78a8")
     axes[0].axvline(1.0, color="black", lw=1, alpha=0.35)
     axes[0].set_xlabel("transfer nt")
@@ -702,6 +766,9 @@ def cross_domain_random_gap(frames: FrameMap, _: Path) -> plt.Figure | None:
     axes[1].barh(y, df["gap_vs_random"], color="#e45756")
     axes[1].axvline(0.0, color="black", lw=1, alpha=0.35)
     axes[1].set_xlabel("subspace nt - random nt")
+    axes[2].barh(y, df["gap_vs_empirical"], color="#f58518")
+    axes[2].axvline(0.0, color="black", lw=1, alpha=0.35)
+    axes[2].set_xlabel("subspace nt - empirical nt")
     for ax in axes:
         ax.grid(axis="x", alpha=0.25)
     return finish(fig)
@@ -1349,6 +1416,7 @@ def main() -> None:
             worldline_audit,
             worldline_patch_surfaces,
             worldline_benchmarks,
+            worldline_shared_local,
         ],
         "05_advanced_diagnostics": [
             benchmark_phase_portrait,

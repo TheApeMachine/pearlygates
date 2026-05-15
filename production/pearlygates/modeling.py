@@ -76,13 +76,25 @@ def load_hooked_transformer(cfg: ModelConfig):
         except ImportError as exc:  # pragma: no cover - only exercised without dependency
             raise RuntimeError("TransformerLens TransformerBridge is unavailable.") from exc
 
-        return TransformerBridge.boot_transformers(
-            cfg.name,
-            device=device,
-            dtype=dtype,
-            trust_remote_code=cfg.trust_remote_code,
-            n_ctx=cfg.n_ctx,
-        )
+        kwargs: dict[str, Any] = {
+            "device": device,
+            "dtype": dtype,
+            "trust_remote_code": cfg.trust_remote_code,
+        }
+        if cfg.n_ctx is not None:
+            kwargs["n_ctx"] = cfg.n_ctx
+        try:
+            return TransformerBridge.boot_transformers(cfg.name, **kwargs)
+        except ValueError as exc:
+            if cfg.n_ctx is None or "Cannot apply n_ctx" not in str(exc):
+                raise
+            warnings.warn(
+                f"{cfg.name} rejected n_ctx={cfg.n_ctx} in TransformerBridge; retrying without n_ctx.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            kwargs.pop("n_ctx", None)
+            return TransformerBridge.boot_transformers(cfg.name, **kwargs)
 
     try:
         from transformer_lens import HookedTransformer

@@ -78,6 +78,10 @@ def test_cross_domain_summary_aggregates_eligible_rows():
             random_nt_sd=0.1,
             random_nm_mean=0.0,
             random_nm_sd=0.1,
+            empirical_nt_mean=0.3,
+            empirical_nt_sd=0.1,
+            empirical_nm_mean=0.2,
+            empirical_nm_sd=0.1,
             clean_target_gap=2.0,
             clean_margin_gap=1.0,
         ),
@@ -100,6 +104,10 @@ def test_cross_domain_summary_aggregates_eligible_rows():
             random_nt_sd=0.2,
             random_nm_mean=0.0,
             random_nm_sd=0.2,
+            empirical_nt_mean=0.4,
+            empirical_nt_sd=0.1,
+            empirical_nm_mean=0.2,
+            empirical_nm_sd=0.2,
             clean_target_gap=4.0,
             clean_margin_gap=2.0,
         ),
@@ -122,6 +130,10 @@ def test_cross_domain_summary_aggregates_eligible_rows():
             random_nt_sd=None,
             random_nm_mean=None,
             random_nm_sd=None,
+            empirical_nt_mean=None,
+            empirical_nt_sd=None,
+            empirical_nm_mean=None,
+            empirical_nm_sd=None,
             clean_target_gap=float("nan"),
             clean_margin_gap=float("nan"),
             skipped_reason="thin_target_gap",
@@ -133,6 +145,7 @@ def test_cross_domain_summary_aggregates_eligible_rows():
     assert summary[0].n_eligible == 2
     assert abs(summary[0].mean_transfer_nt - 0.7) < 1e-9
     assert abs(summary[0].mean_random_nt_gap - 0.55) < 1e-9
+    assert abs(summary[0].mean_empirical_nt_gap - 0.35) < 1e-9
 
 
 def test_shared_local_decomposition_captures_common_direction():

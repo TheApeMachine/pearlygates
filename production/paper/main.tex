@@ -37,10 +37,10 @@
 \begin{abstract}
 Activation patching is usually reported as a localization procedure: identify a layer, head, or module whose replacement restores a target behavior.
 In this technical report we reframe such interventions as measurements of geometry in the residual stream.
-Using a scripted clean/corrupt benchmark suite, residual-stream patching, random subspace controls, held-out semantic-family transfer, layer-band reroute ablations, sparse latent transfer, and attention-path probes, we find converging evidence consistent with causal mediation being concentrated in partially shared low-dimensional residual subspaces.
+Using a scripted clean/corrupt benchmark suite, residual-stream patching, random and empirical subspace controls, held-out semantic-family transfer, layer-band reroute ablations, sparse latent transfer, and attention-path probes, we find converging evidence consistent with causal mediation being concentrated in partially shared low-dimensional residual subspaces.
 In the current run, an SVD basis fit to clean-corrupt residual deltas at the focal layer recovers $99.6\%$ of the full donor target-logit effect and $99.8\%$ of the full donor margin effect, while same-rank random orthonormal controls remain near zero.
 A rank-one shared/local decomposition captures $66.8\%$ of residual-delta energy across related surfaces, leaving a substantial but smaller local component.
-Held-out semantic-family transfer is selective rather than universal: a geography-only basis transfers weakly, while a grouped geography/literature/sports basis transfers strongly to physics and chemistry surfaces against random controls.
+Held-out semantic-family transfer is selective rather than universal, but the strongest semantic interpretation remains unresolved: a grouped geography/literature/sports basis transfers to physics and chemistry surfaces against random orthonormal controls, while empirical bases fit from other surface groupings can match or exceed that transfer.
 Layer-profile metrics and band ablations show broad, reroutable mediation bands rather than a single canonical mediation layer.
 These findings support a deliberately scoped claim: measured residual-stream mediation is geometrically concentrated, partially shared across related surfaces, locally adaptable, and reroutable under perturbation.
 \end{abstract}
@@ -56,7 +56,7 @@ The working hypothesis is:
 Causal mediation is often better modeled as partially shared low-dimensional residual subspaces that are robust across related surfaces but reroutable under intervention.
 \end{quote}
 The evidence is not any single patching score.
-It is the convergence of a chain of probes: learned low-rank subspaces preserve measured full-donor restoration, rank-matched random subspaces fail, held-out transfer is selective rather than arbitrary, cosine and shared/local geometry are structured, and dominant mediation sites are broad enough to reroute under perturbation.
+It is the convergence of a chain of probes: learned low-rank subspaces preserve measured full-donor restoration, rank-matched random subspaces fail, empirical grouped-basis controls expose where semantic-transfer claims remain underdetermined, cosine and shared/local geometry are structured, and dominant mediation sites are broad enough to reroute under perturbation.
 
 PearlyGates is the experimental harness used in this report.
 It runs scripted clean/corrupt contrasts through TransformerLens-style hooks \citep{transformerlens}, records target-token and target-minus-distractor margin trajectories, and exports both raw CSV artifacts and PDF visualizations.
@@ -69,7 +69,7 @@ It marks the Pearl-inspired use of counterfactual worlds and interventions, not 
 We make four concrete contributions.
 First, we define a residual-subspace intervention that patches only the projection of the clean-corrupt residual delta onto a learned low-rank basis.
 Second, we introduce summary metrics for causal residual geometry, including transfer efficiency, pairwise delta overlap, shared/local energy, residual mediation entropy, and layer-profile distances.
-Third, we add random orthonormal subspace controls and held-out semantic-family transfer tests that directly challenge subspace-patching illusion concerns.
+Third, we add random orthonormal controls, empirical grouped-basis controls, and held-out semantic-family transfer tests that directly challenge subspace-patching illusion concerns.
 Fourth, we add layer-profile, layer-band reroute, sparse latent, and attention-path probes that test whether the resulting mediation geometry is distributed, reroutable, and partially factorable.
 
 \section{Related Work}
@@ -77,7 +77,7 @@ The work builds directly on structural causal models, activation patching, causa
 ROME used causal tracing to localize factual associations and showed that small parameter edits can change factual behavior while preserving some generalization \citep{meng2022rome}.
 Recent best-practice work emphasizes that activation patching outcomes are sensitive to corruption methods and metrics, motivating explicit metric definitions and controls \citep{zhang2024activationpatching}.
 Recent work on subspace activation patching warns that behavior-changing subspace interventions can create interpretability illusions by activating dormant or parallel pathways rather than faithfully identifying the causal feature location \citep{makelov2023subspaceillusion}.
-This motivates the present emphasis on rank-matched random controls, held-out transfer, rerouting tests, and localization-instability probes.
+This motivates the present emphasis on rank-matched random controls, empirical fit-basis controls, held-out transfer, rerouting tests, and localization-instability probes.
 
 Transformer circuits work provides the linear-algebraic view of attention, residual streams, and circuit composition that motivates the present geometric framing \citep{elhage2021framework}.
 Our frozen-attention and residual-content distinction is also informed by recent attention-focused circuit work \citep{attentionprogress2025}.
@@ -132,6 +132,8 @@ Transfer efficiency compares restricted recovery to the corresponding full donor
   \TE_m(Q_r) = \frac{\nm_{\mathrm{subspace}}}{\nm_{\mathrm{full\ donor}}}.
 \end{equation}
 Same-rank random orthonormal bases provide a geometric null control.
+For held-out semantic-family transfer, we also use an empirical null: same-rank bases fit from unrelated or randomly grouped surface families, excluding the active fit family and the held-out test family.
+This asks whether an apparent transfer effect is specific to the intended semantic grouping or merely a consequence of fitting a sufficiently diverse residual basis.
 
 \subsection{Shared/local decomposition}
 To test whether related surfaces share a mediation backbone, we decompose each residual delta into a shared projection and local residual:
@@ -194,12 +196,14 @@ The holdout version, fit with two surfaces held out of the contrast-basis constr
   \label{fig:random-control}
 \end{figure}
 
-\subsection{Held-out transfer is selective, not universal}
+\subsection{Held-out transfer is selective but not yet semantically specific}
 Held-out semantic-family transfer tests whether a residual contrast basis fit on one family recovers measured restoration effects on another.
 This is a harder control than prompt-surface holdout because the test domain changes the ontology rather than only the wording.
 In the current run, a geography-only basis transfers weakly or negatively to most held-out domains.
-By contrast, a grouped geography/literature/sports basis transfers strongly to matter physics and physical chemistry while rank-matched random controls remain near zero.
-This pattern is informative because it does not support universal residual coordinates, but it raises the hypothesis of reusable mediation families across some structurally related tasks.
+By contrast, a grouped geography/literature/sports basis transfers to matter physics and physical chemistry while rank-matched random orthonormal controls remain near zero.
+However, the empirical grouped-basis null changes the interpretation of this result.
+Same-rank bases fit from other surface groupings can match or exceed the intended grouped basis on the physics and chemistry holdouts.
+Thus the current evidence supports a weaker and more defensible claim: diverse empirical residual bases can transfer across some held-out factual surfaces, but this run does not yet isolate a semantically specific reusable mediation family.
 
 \IfFileExists{tables/tab_cross_domain_transfer.tex}{\input{tables/tab_cross_domain_transfer.tex}}{}
 
@@ -257,6 +261,9 @@ Second, the fingerprint attack mutates the corrupt prompt and shifts the dominan
 This is an anti-localization result: the apparent best layer is unstable, but the intervention still changes the measured restoration score.
 Third, layer-band ablations provide an intervention-level check on the band interpretation: removing L12 alone, or even L10--L12, shifts the best residual patch to L13, while removing the full L10--L14 band substantially reduces recovery.
 Together these results are consistent with reroutability inside a local residual band rather than isolated single-layer localization.
+They do not yet distinguish active compensatory routing from passive distributed redundancy.
+Under an active-routing account, a neighboring layer should become more important specifically after the original peak is removed; under a passive-redundancy account, several layers were already carrying similar restoration directions and the measured peak merely changes rank.
+Future moving-window ablations should report reroute emergence curves to separate these cases.
 \IfFileExists{tables/tab_fingerprint_attack.tex}{\input{tables/tab_fingerprint_attack.tex}}{}
 \IfFileExists{tables/tab_layer_band_reroute.tex}{\input{tables/tab_layer_band_reroute.tex}}{}
 
@@ -287,8 +294,13 @@ The harness now also exports component-level attention-path interventions that s
 \IfFileExists{tables/tab_attention_path.tex}{\input{tables/tab_attention_path.tex}}{}
 
 \subsection{Exploratory causal-state surfaces}
-Worldline probes are retained as exploratory surfaces for later causal-state transfer, not as primary evidence for the present residual-subspace claim.
+Worldline probes are retained as exploratory causal-state surfaces, but they are now subjected to the same residual-geometry machinery as the factual prompt surfaces.
 They keep symbolic coherence separate from patchability by scoring event-to-state consistency, contradiction penalties, and corrupt-candidate target gaps before mechanistic intervention.
+The current run selects five patchable worldline surfaces and computes a rank-one shared/local decomposition at the focal layer.
+Table~\ref{tab:worldline-geometry} shows that these worldline residual deltas are much more local than the main prompt-variant deltas: shared energy is $0.295$ and local energy is $0.705$, compared with $0.668$ and $0.332$ for prompt variants.
+This is not evidence that worldline state updates already use the same shared residual geometry as factual recall.
+It is a useful falsification-style result: the worldline surfaces are now connected to the geometric thesis, and the first measurement suggests a more heterogeneous local structure.
+\IfFileExists{tables/tab_worldline_geometry.tex}{\input{tables/tab_worldline_geometry.tex}}{}
 Appendix~\ref{app:worldline} reports the current alignment diagnostics.
 
 \section{Discussion}
@@ -298,7 +310,7 @@ It is more naturally a system for measuring the geometry of intervention effects
 The strongest pillars are:
 \begin{enumerate}
   \item \textbf{Causal residual geometry:} learned low-rank residual subspaces preserve measured full-donor restoration while random subspaces do not.
-  \item \textbf{Reusable but selective mediation families:} held-out transfer is weak for a geography-only basis but strong for a broader geography/literature/sports basis on physics and chemistry surfaces.
+  \item \textbf{Selective transfer under stronger nulls:} held-out transfer is weak for a geography-only basis and stronger for a broader geography/literature/sports basis against random orthonormal controls, but empirical grouped-basis controls show that semantic specificity is not established.
   \item \textbf{Shared vs local mediation:} related surfaces have a strong shared component plus meaningful local residuals.
   \item \textbf{Redundant reroutable pathways:} dominant mediation lies in bands, can drift under prompt perturbation, and can shift to nearby layers under band ablation.
   \item \textbf{Sparse latent mediation:} sparse coordinate transfer partially preserves measured restoration effects, motivating pretrained SAE follow-up.
@@ -307,15 +319,21 @@ The strongest pillars are:
 The shared/local split is especially important for scientific plausibility.
 A nearly universal direction would be difficult to distinguish from template leakage; a fully local set of directions would undermine the subspace story.
 The observed split, roughly two-thirds shared and one-third local, is consistent with a reusable mediation backbone modulated by prompt-specific surface geometry.
-The held-out transfer table is therefore best read as a falsification-oriented diagnostic rather than confirmatory proof: geometry transfers where task structure appears compatible, and fails where it does not.
-That asymmetry is what makes the subspace claim plausible rather than trivial.
+This ratio should be treated as a measurement in this model and benchmark suite, not as a universal constant.
+A concrete scaling hypothesis is that larger dense models may increase the shared fraction if related tasks are compressed into more reusable residual directions, whereas mixture-of-experts models may reduce the shared fraction if semantic families route through more separate expert-conditioned pathways.
+The cross-model replication tier is intended to test this hypothesis rather than assume it.
+The held-out transfer table is therefore best read as a falsification-oriented diagnostic rather than confirmatory proof.
+Random orthonormal controls establish that the transfer is not explained by arbitrary directions, but empirical grouped-basis controls show that transfer to physics and chemistry can arise from other diverse fitted bases as well.
+That result is scientifically useful because it prevents the paper from over-reading a small held-out table as evidence for a clean semantic-family subspace.
+The worldline result plays the same role for causal-state surfaces.
+The selected worldline deltas are patchable and geometrically measurable, but their low shared-energy fraction argues against folding them into the factual-recall subspace story too quickly.
 
 \section{Limitations}
 The present report has several limitations.
 First, the causal framing is operational: the paper studies intervention effects in a fixed model, not a fully identified structural causal graph.
 Second, it is a single-model, single-run analysis.
 Third, the benchmark suite is scripted and small; several domains contain only one example and some clean/corrupt gaps are inverted.
-Fourth, the semantic-family transfer test is newly added but still small; many held-out domains have one usable surface, so transfer asymmetries should be treated as hypothesis-generating.
+Fourth, the semantic-family transfer test is newly added but still small; many held-out domains have one usable surface, and empirical grouped-basis controls can match or exceed the intended grouped basis on some holdouts, so transfer asymmetries should be treated as hypothesis-generating.
 Fifth, the sparse autoencoder is a toy model; pretrained SAE transfer must be run with hook-compatible SAEs before making feature-level claims.
 Sixth, rerouting evidence is still concentrated on the canonical surface and should be replicated across families with moving-window removals and cumulative band knockouts.
 Seventh, subspace interventions can be misleading if they activate alternative pathways rather than identify the represented feature; the current random controls and drift tests reduce but do not eliminate this risk.
@@ -325,18 +343,18 @@ Finally, worldline scoring currently depends on a simple symbolic extractor and 
 The next phase should prioritize theory-tightening over benchmark expansion.
 High-value experiments include:
 \begin{itemize}
-  \item stronger held-out semantic-family transfer with multiple examples per family and explicit fit/test registries;
+  \item stronger held-out semantic-family transfer with multiple examples per family, explicit fit/test registries, and preregistered empirical grouped-basis nulls;
   \item reroute emergence curves across surfaces, using moving windows and cumulative residual-band removals;
   \item pretrained SAE feature-level causal transfer;
   \item replication on a second model and, eventually, multiple model scales;
-  \item worldline state-update transfer only after causal-state surfaces are integrated into the same held-out transfer protocol.
+  \item larger worldline state-update transfer with enough surfaces to fit, hold out, and compare causal-state subspaces directly.
 \end{itemize}
 
 \section{Conclusion}
 The current PearlyGates results are consistent with structured causal geometry in transformer residual streams.
 Low-rank learned subspaces recover nearly all measured full-donor patching effect while random controls remain near zero.
-Held-out transfer is selective rather than universal, cosine geometry is visibly structured, shared/local decomposition is quantitatively plausible, and mediation appears in broad late-layer bands whose dominant site can drift or reroute under perturbation.
-Worldline probes remain exploratory candidate surfaces for later causal-state transfer tests.
+Held-out transfer is selective rather than universal but not yet semantically specific under empirical grouped-basis controls; cosine geometry is visibly structured, shared/local decomposition is quantitatively plausible, and mediation appears in broad late-layer bands whose dominant site can drift or reroute under perturbation.
+Worldline probes remain exploratory candidate surfaces for later causal-state transfer tests; the current worldline decomposition suggests more local residual geometry than the factual prompt variants.
 The resulting research program is not merely activation patching; it is a study of low-rank intervention geometry in residual-stream computation.
 
 \appendix
@@ -345,14 +363,16 @@ The paper figures are drawn from the PDF visualization pack generated by \texttt
 The combined report includes benchmark overview, primary sweeps, surface stress tests, frontier geometry, worldline analysis, and advanced diagnostics.
 
 \section{Cross-Model Replication}
-The final \texttt{make paper} target also runs the configured alternate-model replication tier and writes a compact cross-model table.
+The final \texttt{make paper} target also runs the required alternate-model replication tier and writes a compact cross-model table.
 These rows should be interpreted as replication diagnostics: they test whether the residual-subspace geometry survives model-family changes, not whether raw logits are comparable across models.
+TransformerBridge Gemma configs remain available through \texttt{make paper-models-experimental}, but are excluded from the required paper target when the installed bridge cannot wire the multimodal SigLIP tower before PearlyGates hooks are available.
 \IfFileExists{tables/tab_model_replication.tex}{\input{tables/tab_model_replication.tex}}{}
 
 \section{Exploratory Worldline Diagnostics}
 \label{app:worldline}
 Worldline diagnostics are included as candidate held-out causal-state surfaces.
 They are not part of the core evidence chain until cross-family residual-subspace transfer is demonstrated on these surfaces.
+The current shared/local measurement is intentionally reported as a constraint on the thesis rather than as confirmatory evidence: in this run, selected worldline surfaces are more local than the factual prompt-variant surfaces.
 
 \input{tables/tab_worldline_alignment.tex}
 
@@ -376,12 +396,13 @@ From the \texttt{production} directory:
 make paper
 \end{verbatim}
 This target runs the full configured experiment suite, regenerates visualizations,
-runs alternate-model replications, regenerates tables, and compiles the paper.
+runs required alternate-model replications, regenerates tables, and compiles the paper.
 The faster single-model build is \texttt{make paper-main}. The core individual steps are:
 \begin{verbatim}
 uv run pearlygates run --config examples/frontier.yaml --mode all
 uv run python scripts/visualize_results.py runs/frontier
 make paper-models
+make paper-models-experimental  # optional Bridge/Gemma configs
 uv run python scripts/generate_paper_tables.py runs/frontier --out-dir paper/tables
 uv run python scripts/generate_model_summary.py runs/models --out-dir paper/tables
 \end{verbatim}

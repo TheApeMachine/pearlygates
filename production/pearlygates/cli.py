@@ -195,6 +195,7 @@ def run(
             console.print(
                 f"  fit {row.fit_domain} -> {row.test_domain}: "
                 f"transfer_nt={row.mean_transfer_nt:.3f} random_gap={row.mean_random_nt_gap:.3f} "
+                f"empirical_gap={row.mean_empirical_nt_gap:.3f} "
                 f"n={row.n_eligible}/{row.n_total}"
             )
     if result.frontier_layer_band_reroute:

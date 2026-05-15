@@ -171,6 +171,41 @@ def shared_local_table(run_dir: Path, out_dir: Path) -> None:
     )
 
 
+def worldline_geometry_table(run_dir: Path, out_dir: Path) -> None:
+    rows = []
+    has_worldline = False
+    for filename, family in [
+        ("frontier_shared_local.csv", "prompt variants"),
+        ("frontier_worldline_shared_local.csv", "worldline surfaces"),
+    ]:
+        df = read_csv(run_dir / filename)
+        if df.empty:
+            continue
+        has_worldline = has_worldline or filename == "frontier_worldline_shared_local.csv"
+        row = df.iloc[0]
+        rows.append(
+            [
+                tex_escape(family),
+                int(row["layer"]),
+                int(row["shared_rank"]),
+                int(row["n_surfaces"]),
+                fmt(row["shared_energy_fraction"]),
+                fmt(row["local_energy_fraction"]),
+                fmt(row["mean_subspace_alignment"]),
+                fmt(row["residual_pairwise_abs_cos_mean"]),
+            ]
+        )
+    if not rows or not has_worldline:
+        return
+    write_table(
+        out_dir / "tab_worldline_geometry.tex",
+        "Shared/local residual geometry for worldline patch surfaces, compared with the main prompt-variant decomposition.",
+        "tab:worldline-geometry",
+        ["Surface family", "Layer", "Rank", "Surfaces", "Shared energy", "Local energy", "Alignment", "Residual cosine"],
+        rows,
+    )
+
+
 def layer_profiles_table(run_dir: Path, out_dir: Path) -> None:
     df = read_csv(run_dir / "frontier_layer_profiles.csv")
     if df.empty:
@@ -271,6 +306,8 @@ def cross_domain_table(run_dir: Path, out_dir: Path) -> None:
             "mean_subspace_nt",
             "mean_random_nt",
             "mean_random_nt_gap",
+            "mean_empirical_nt",
+            "mean_empirical_nt_gap",
             "n_eligible",
             "n_total",
         ]:
@@ -292,21 +329,35 @@ def cross_domain_table(run_dir: Path, out_dir: Path) -> None:
                     fmt(row["mean_subspace_nt"]),
                     fmt(row["mean_random_nt"]),
                     fmt(row["mean_random_nt_gap"]),
+                    fmt(row.get("mean_empirical_nt", np.nan)),
+                    fmt(row.get("mean_empirical_nt_gap", np.nan)),
                 ]
                 for _, row in summary.iterrows()
             ]
             write_table(
                 out_dir / "tab_cross_domain_transfer.tex",
-                "Held-out semantic-family transfer aggregated by fit and test domain.",
+                "Held-out semantic-family transfer aggregated by fit and test domain. Empirical controls are same-rank bases fit from other surface groupings.",
                 "tab:cross-domain-transfer",
-                ["Fit", "Test domain", "n", "Gap", "Transfer nt", "Transfer nm", "Subspace nt", "Random nt", "Gap vs random"],
+                [
+                    "Fit",
+                    "Test domain",
+                    "n",
+                    "Gap",
+                    "Transfer nt",
+                    "Transfer nm",
+                    "Subspace nt",
+                    "Random nt",
+                    "Gap vs random",
+                    "Emp. nt",
+                    "Gap vs emp.",
+                ],
                 rows,
             )
             return
     df = read_csv(run_dir / "frontier_cross_domain_transfer.csv")
     if df.empty:
         return
-    for col in ["transfer_nt", "transfer_nm", "subspace_nt", "random_nt_mean", "clean_target_gap"]:
+    for col in ["transfer_nt", "transfer_nm", "subspace_nt", "random_nt_mean", "empirical_nt_mean", "clean_target_gap"]:
         df[col] = pd.to_numeric(df[col], errors="coerce")
     if "skipped_reason" in df:
         df = df[df["skipped_reason"].fillna("") == ""]
@@ -323,14 +374,15 @@ def cross_domain_table(run_dir: Path, out_dir: Path) -> None:
             fmt(row["transfer_nm"]),
             fmt(row["subspace_nt"]),
             fmt(row["random_nt_mean"], 4),
+            fmt(row.get("empirical_nt_mean", np.nan), 4),
         ]
         for _, row in df.iterrows()
     ]
     write_table(
         out_dir / "tab_cross_domain_transfer.tex",
-        "Held-out semantic-family transfer. Subspaces fit on one domain are evaluated on different test domains.",
+        "Held-out semantic-family transfer. Empirical controls are same-rank bases fit from other surface groupings.",
         "tab:cross-domain-transfer",
-        ["Fit", "Test domain", "Test case", "Gap", "Transfer nt", "Transfer nm", "Subspace nt", "Random nt"],
+        ["Fit", "Test domain", "Test case", "Gap", "Transfer nt", "Transfer nm", "Subspace nt", "Random nt", "Emp. nt"],
         rows,
     )
 
@@ -402,6 +454,7 @@ def main() -> None:
     domain_summary(args.run_dir, args.out_dir)
     subspace_table(args.run_dir, args.out_dir)
     shared_local_table(args.run_dir, args.out_dir)
+    worldline_geometry_table(args.run_dir, args.out_dir)
     layer_profiles_table(args.run_dir, args.out_dir)
     fingerprint_attack_table(args.run_dir, args.out_dir)
     worldline_table(args.run_dir, args.out_dir)

@@ -3,7 +3,8 @@
 #   make quick             # baseline only (faster, one load)
 #   make paper             # production full suite + visualizations + paper PDF
 #   make paper-main        # production single-model paper build, skips model replications
-#   make paper-models      # optional production alternate-model replications
+#   make paper-models      # production required alternate-model replications
+#   make paper-models-experimental  # opt-in Bridge/Gemma replication configs
 #
 # Overrides (optional): RUN_MODES="baseline frontier", SOURCE_DUMP_ONCE=0 …
 
@@ -25,7 +26,7 @@ RUN_MODES ?= baseline frontier milestone_all
 # Snapshot repo sources on subprocess 1 only (benchmark_specs, main, frontier_lab, milestone_interp).
 SOURCE_DUMP_ONCE ?= 1
 
-.PHONY: help install run quick paper paper-main paper-models model-smoke model-validate run-full run-all run-baseline run-frontier run-milestone-attn run-milestone-all
+.PHONY: help install run quick paper paper-main paper-models paper-models-experimental model-smoke model-validate run-full run-all run-baseline run-frontier run-milestone-attn run-milestone-all
 
 help:
 	@echo "pearlygates"
@@ -33,7 +34,8 @@ help:
 	@echo "  make quick         — baseline only, one subprocess"
 	@echo "  make paper         — final production paper run, including model replications"
 	@echo "  make paper-main    — production single-model paper build, skips model replications"
-	@echo "  make paper-models  — production alternate-model replications only"
+	@echo "  make paper-models  — production required alternate-model replications only"
+	@echo "  make paper-models-experimental — opt-in Bridge/Gemma replication configs"
 	@echo "  make install        — create .venv + pip install -r requirements.txt"
 	@echo ""
 	@echo "advanced: RUN_MODES=\"baseline frontier milestone_attn\" make run  (omit SAELens pass)"
@@ -87,6 +89,9 @@ paper-main:
 
 paper-models:
 	@$(MAKE) -C production paper-models
+
+paper-models-experimental:
+	@$(MAKE) -C production paper-models-experimental
 
 model-smoke:
 	@$(MAKE) -C production model-smoke

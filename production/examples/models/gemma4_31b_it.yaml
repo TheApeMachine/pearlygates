@@ -5,7 +5,6 @@ model:
   no_processing: true
   trust_remote_code: true
   loader: bridge
-  n_ctx: 4096
 
 output_dir: runs/models/gemma4_31b_it
 source_snapshot: true
